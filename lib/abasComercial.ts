@@ -7,13 +7,14 @@
 // redesenho da clínica. Sem ela, o painel da semana creditava cada agendamento a
 // quem marcou no lugar dela, e "Agendou" da comercial ficava zerado.
 //
-// Também na clínica entra o SEU DIA (pedido do dono em 22/11/2026): os outros
-// papéis o veem no topo do Painel, e o Comercial, que não tem Painel, numa aba.
+// Também na clínica entram o SEU DIA e as FUNÇÕES (pedidos do dono em
+// 22/11/2026): o Seu dia os outros papéis veem no topo do Painel, e o
+// Comercial, que não tem Painel, numa aba; as Funções a equipe toda vê.
 //
 // Puro: o painel (app/dashboard/page.tsx) chama, o teste cobre.
 
 export const ABAS_COMERCIAL_BASE = ['crm', 'metas', 'conversao', 'lista-pessoal', 'mensagens', 'minha-conta']
-const SO_NA_CLINICA = ['agenda', 'seu-dia']
+const SO_NA_CLINICA = ['agenda', 'seu-dia', 'funcoes']
 
 export function abasDoComercial(perfil?: string | null): string[] {
   return perfil === 'clinica' ? [...ABAS_COMERCIAL_BASE, ...SO_NA_CLINICA] : ABAS_COMERCIAL_BASE

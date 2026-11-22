@@ -30,4 +30,11 @@ describe('telas do Comercial', () => {
     expect(comercialVoltaAoCrm('seu-dia', 'turismo', true)).toBe(true)
     expect(comercialVoltaAoCrm('seu-dia', null, false)).toBe(false)
   })
+
+  it('Funções (22/11): a comercial da clínica vê o quadro; fora da clínica, volta para o CRM', () => {
+    expect(abasDoComercial('clinica')).toContain('funcoes')
+    expect(abasDoComercial(null)).not.toContain('funcoes')
+    expect(comercialVoltaAoCrm('funcoes', 'clinica', true)).toBe(false)
+    expect(comercialVoltaAoCrm('funcoes', 'cidadania', true)).toBe(true)
+  })
 })

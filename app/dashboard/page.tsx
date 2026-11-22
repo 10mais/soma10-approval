@@ -70,6 +70,7 @@ const DashboardVendas = dynamic(() => import('../components/DashboardVendas'), {
 const MapasMentais = dynamic(() => import('../components/MapasMentais'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const PersonalList = dynamic(() => import('../components/PersonalList'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const SeuDia = dynamic(() => import('../components/SeuDia'), { ssr: false, loading: () => <LoadingPlaceholder /> })
+const QuadroFuncoes = dynamic(() => import('../components/QuadroFuncoes'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const CRM = dynamic(() => import('../components/CRM'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const LogsCliente = dynamic(() => import('../components/LogsCliente'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const CargaEquipe = dynamic(() => import('../components/CargaEquipe'), { ssr: false, loading: () => <LoadingPlaceholder /> })
@@ -215,6 +216,7 @@ const ICONE_ABA: Record<string, string> = {
   'lista-pessoal': 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 12l2 2 4-4',
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
   'seu-dia': 'M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z',
+  funcoes: 'M9 2h6v6H9zM2 16h6v6H2zM16 16h6v6h-6zM5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8',
   tarefas: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   esteira: 'M3 4h7v7H3zM14 13h7v7h-7zM10 7.5h4a3 3 0 0 1 3 3V13M14 16.5H7a3 3 0 0 1-3-3V11',
   studio: 'M3 3h18v18H3zM3 9h18M9 9v12M3 15h6',
@@ -2239,6 +2241,7 @@ function Dashboard() {
               {perfilClinica && <NavBtn chave="metas" label="Metas" />}
               <NavBtn chave="conversao" label="Conversão & Retenção" />
               <NavBtn chave="meu-card" label="Meu perfil" onClick={() => router.push('/equipe/me')} />
+              {abasDoComercial(perfilInstancia).includes('funcoes') && <NavBtn chave="funcoes" label={tr('nav.funcoes')} />}
               <NavBtn chave="lista-pessoal" label="Personal list" />
               <NavBtn chave="mensagens" label="Chat interno" onClick={() => { setAba('mensagens' as any); setChatNaoLidas(0) }} badge={chatNaoLidas} />
             </nav>
@@ -2259,7 +2262,7 @@ function Dashboard() {
                 </nav>
               )}
               {([
-                { titulo: '', grupo: '', itens: (perfilTelefonia ? [] : [['home', 'Painel'], ['meu-card', tr('dash.meu-perfil')], ...(role === 'admin' ? [['equipe', 'Equipe']] : []), ['lista-pessoal', 'Personal list']]) as [string, string][] },
+                { titulo: '', grupo: '', itens: (perfilTelefonia ? [] : [['home', 'Painel'], ['meu-card', tr('dash.meu-perfil')], ...(role === 'admin' ? [['equipe', 'Equipe']] : []), ...(perfilClinica ? [['funcoes', tr('nav.funcoes')]] : []), ['lista-pessoal', 'Personal list']]) as [string, string][] },
                 { titulo: 'Produção', grupo: 'producao', itens: (perfilTelefonia ? [['agentes', 'Agentes de IA'], ['documentos', 'Documentos'], ['mapas', tr('nav.mapas')]] : [['tarefas', 'Tarefas'], ['studio', 'Studio'], ['fila', 'Fila de produção'], ['agenda', 'Agenda'], ['planner', 'Planner'], ['agentes', 'Agentes de IA'], ['documentos', 'Documentos'], ['mapas', tr('nav.mapas')]]) as [string, string][] },
               ] as { titulo: string; grupo: string; itens: [string, string][] }[]).filter(g => (!g.grupo || podeGrupo(g.grupo)) && g.itens.length > 0 && !g.itens.every(([a]) => ocultas.includes(a))).map((grupo, gi) => (
                 <nav key={gi} style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: gi === 0 ? 0 : 18 }}>
@@ -5047,6 +5050,11 @@ function Dashboard() {
             ele mora no topo do Painel; o Comercial, que não tem Painel, abre por aqui. */}
         {(aba as string) === 'seu-dia' && perfilClinica && role !== 'cliente' && (
           <div style={{ maxWidth: 1100 }}><SeuDia onIr={(a: string) => setAba(a as any)} /></div>
+        )}
+
+        {/* QUADRO DE FUNÇÕES (pedido do dono em 22/11/2026): a equipe toda vê, o admin edita. */}
+        {(aba as string) === 'funcoes' && perfilClinica && role !== 'cliente' && (
+          <QuadroFuncoes />
         )}
 
 
