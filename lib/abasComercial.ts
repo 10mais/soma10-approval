@@ -7,20 +7,25 @@
 // redesenho da clínica. Sem ela, o painel da semana creditava cada agendamento a
 // quem marcou no lugar dela, e "Agendou" da comercial ficava zerado.
 //
+// Também na clínica entra o SEU DIA (pedido do dono em 22/11/2026): os outros
+// papéis o veem no topo do Painel, e o Comercial, que não tem Painel, numa aba.
+//
 // Puro: o painel (app/dashboard/page.tsx) chama, o teste cobre.
 
 export const ABAS_COMERCIAL_BASE = ['crm', 'metas', 'conversao', 'lista-pessoal', 'mensagens', 'minha-conta']
+const SO_NA_CLINICA = ['agenda', 'seu-dia']
 
 export function abasDoComercial(perfil?: string | null): string[] {
-  return perfil === 'clinica' ? [...ABAS_COMERCIAL_BASE, 'agenda'] : ABAS_COMERCIAL_BASE
+  return perfil === 'clinica' ? [...ABAS_COMERCIAL_BASE, ...SO_NA_CLINICA] : ABAS_COMERCIAL_BASE
 }
 
 // A aba aberta tem que voltar para o CRM? Enquanto o perfil da instância não
-// chegou, a Agenda ESPERA: recarregar a página com a Agenda aberta não pode
-// jogar a comercial da clínica para o CRM só porque o perfil ainda está vindo.
-// Qualquer outra aba fora da lista volta na hora, como sempre voltou.
+// chegou, as abas da clínica (Agenda, Seu dia) ESPERAM: recarregar a página com
+// uma delas aberta não pode jogar a comercial da clínica para o CRM só porque o
+// perfil ainda está vindo. Qualquer outra aba fora da lista volta na hora, como
+// sempre voltou.
 export function comercialVoltaAoCrm(aba: string, perfil: string | null | undefined, perfilLido: boolean): boolean {
   if (abasDoComercial(perfil).includes(aba)) return false
-  if (aba === 'agenda' && !perfilLido) return false
+  if (SO_NA_CLINICA.includes(aba) && !perfilLido) return false
   return true
 }

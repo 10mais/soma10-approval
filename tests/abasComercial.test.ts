@@ -22,4 +22,12 @@ describe('telas do Comercial', () => {
     expect(comercialVoltaAoCrm('agenda', null, true)).toBe(true) // perfil chegou: agência
     expect(comercialVoltaAoCrm('tarefas', null, false)).toBe(true)
   })
+
+  it('Seu dia (22/11): na clínica o Comercial tem a aba; fora dela, volta para o CRM; com o perfil a caminho, espera', () => {
+    expect(abasDoComercial('clinica')).toContain('seu-dia')
+    expect(abasDoComercial('turismo')).not.toContain('seu-dia')
+    expect(comercialVoltaAoCrm('seu-dia', 'clinica', true)).toBe(false)
+    expect(comercialVoltaAoCrm('seu-dia', 'turismo', true)).toBe(true)
+    expect(comercialVoltaAoCrm('seu-dia', null, false)).toBe(false)
+  })
 })

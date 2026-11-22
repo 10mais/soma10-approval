@@ -69,6 +69,7 @@ const Documentos = dynamic(() => import('../components/Documentos'), { ssr: fals
 const DashboardVendas = dynamic(() => import('../components/DashboardVendas'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const MapasMentais = dynamic(() => import('../components/MapasMentais'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const PersonalList = dynamic(() => import('../components/PersonalList'), { ssr: false, loading: () => <LoadingPlaceholder /> })
+const SeuDia = dynamic(() => import('../components/SeuDia'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const CRM = dynamic(() => import('../components/CRM'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const LogsCliente = dynamic(() => import('../components/LogsCliente'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const CargaEquipe = dynamic(() => import('../components/CargaEquipe'), { ssr: false, loading: () => <LoadingPlaceholder /> })
@@ -213,6 +214,7 @@ const ICONE_ABA: Record<string, string> = {
   equipe: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
   'lista-pessoal': 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 12l2 2 4-4',
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
+  'seu-dia': 'M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z',
   tarefas: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   esteira: 'M3 4h7v7H3zM14 13h7v7h-7zM10 7.5h4a3 3 0 0 1 3 3V13M14 16.5H7a3 3 0 0 1-3-3V11',
   studio: 'M3 3h18v18H3zM3 9h18M9 9v12M3 15h6',
@@ -2231,6 +2233,7 @@ function Dashboard() {
           {ehVendas && (
             <nav style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {!recolhida && <span style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--v2-ink3)', textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 6px', padding: '0 4px' }}>{tr('dash.vendas')}</span>}
+              {abasDoComercial(perfilInstancia).includes('seu-dia') && <NavBtn chave="seu-dia" label={tr('nav.seu-dia')} />}
               <NavBtn chave="crm" label="CRM" />
               {abasDoComercial(perfilInstancia).includes('agenda') && <NavBtn chave="agenda" label={tr('nav.agenda')} />}
               {perfilClinica && <NavBtn chave="metas" label="Metas" />}
@@ -5038,6 +5041,12 @@ function Dashboard() {
         {/* MEU DIA (equipe) */}
         {aba === 'lista-pessoal' && role !== 'cliente' && (
           <PersonalList />
+        )}
+
+        {/* SEU DIA (pedido do dono em 22/11/2026): na clínica, para quem tem Painel
+            ele mora no topo do Painel; o Comercial, que não tem Painel, abre por aqui. */}
+        {(aba as string) === 'seu-dia' && perfilClinica && role !== 'cliente' && (
+          <div style={{ maxWidth: 1100 }}><SeuDia onIr={(a: string) => setAba(a as any)} /></div>
         )}
 
 

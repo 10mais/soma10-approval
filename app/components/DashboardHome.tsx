@@ -8,6 +8,7 @@ import { valorDaReserva as calcularValorReserva } from '@/lib/pacoteViagem'
 import { saldoDevedor } from '@/lib/financeiroReserva'
 import { LayoutVeiculo, capacidadeLayout } from '@/lib/layoutVeiculo'
 import { pedirConversaWhatsApp, pedirFichaContato } from '@/lib/conversaInterna'
+import SeuDia from './SeuDia'
 
 type Cliente = { id: string; nome: string; logo?: string; corPrimaria?: string; corSecundaria?: string; tipo?: string; entregaveis?: string[]; postsMensais?: number }
 type Post = { id: string; clienteId: string; clienteNome: string; status: string; dataAgendada?: string; criadoEm: string; atualizadoEm?: string; etapa?: string; erroPublicacao?: string; imagens: string[] }
@@ -392,6 +393,9 @@ export default function DashboardHome({ clientes, posts, onVerCliente, onIr, per
   if (perfilClinica) {
     return (
       <div>
+        {/* Seu dia (pedido do dono em 22/11/2026): prioridades, o que fazer hoje e ideias de quem está logado. */}
+        <SeuDia onIr={onIr} />
+
         <h2 style={{ margin: '0 0 16px', fontSize: 20, color: 'var(--v2-ink)' }}>{tr('painel.titulo-mes', { mes: nomeMes(mesAtual, tr), ano: anoAtual })}</h2>
 
         {/* Atalhos */}
