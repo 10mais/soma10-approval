@@ -60,6 +60,14 @@ export async function POST(req: NextRequest) {
       case 'invoice.paid': {
         const inv = event.data.object
         if (inv.customer) await patchCliente(inv.customer, { inadimplente: false, suspensoDesde: undefined, assinaturaStatus: 'active' })
+        // Saúde do cliente (Mudança 4): o pagamento do mês fica registrado. Pago depois do
+        // vencimento da fatura = "atrasou". Falha nunca derruba o webhook.
+        try {
+          const c = inv.customer ? await acharPorCustomer(inv.customer) : null
+          const pagoEm = inv.status_transitions?.paid_at ? inv.status_transitions.paid_at * 1000 : Date.now()
+          const atrasou = inv.due_date ? pagoEm > inv.due_date * 1000 + 86400000 : false
+          if (c) { const { registrarPagamentoStripe } = await import('@/lib/saudeDados'); await registrarPagamentoStripe(c.id, atrasou ? 'atrasou' : 'em_dia', new Date(pagoEm)) }
+        } catch { /* não bloqueia */ }
         break
       }
       case 'invoice.payment_failed': {
@@ -67,6 +75,7 @@ export async function POST(req: NextRequest) {
         if (inv.customer) {
           await patchCliente(inv.customer, { inadimplente: true, suspensoDesde: new Date().toISOString(), assinaturaStatus: 'past_due' })
           const c = await acharPorCustomer(inv.customer)
+          try { if (c) { const { registrarPagamentoStripe } = await import('@/lib/saudeDados'); await registrarPagamentoStripe(c.id, 'nao_pagou') } } catch { /* não bloqueia */ }
           try { await notificarAdmins('geral', 'Pagamento falhou', `A cobrança de ${c?.nome || 'um cliente'} falhou. O acesso ao portal foi suspenso automaticamente.`) } catch { /* não bloqueia */ }
         }
         break

@@ -119,7 +119,12 @@ async function rodarAlertas(): Promise<NextResponse> {
   let mesesFechados: string[] = []
   try { mesesFechados = await fecharMesesPendentes(clientes as any) } catch (e) { await capturarErro('cron/alertas:fechamento', e) }
 
-  return NextResponse.json({ ok: true, aprovacoes, entregas, renovacoes, riscos, mesesFechados, postsVerificados: emAprovacao.length, clientesVerificados: clientes.length })
+  // ---- 5) SAÚDE DO CLIENTE (Mudança 4, lib/saudeDados): foto da nota do mês que terminou,
+  // que dá a tendência mês a mês. Idempotente, como o fechamento acima.
+  let saudeFotografada: string | null = null
+  try { const { fotografarMesAnterior } = await import('@/lib/saudeDados'); saudeFotografada = await fotografarMesAnterior() } catch (e) { await capturarErro('cron/alertas:saude', e) }
+
+  return NextResponse.json({ ok: true, aprovacoes, entregas, renovacoes, riscos, mesesFechados, saudeFotografada, postsVerificados: emAprovacao.length, clientesVerificados: clientes.length })
 }
 
 async function avisarRiscosDeAtraso(clientes: Cliente[]): Promise<number> {
