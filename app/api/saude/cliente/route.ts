@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redis } from '@/lib/redis'
-import { salvarMetas, salvarLancamento, mesAtual } from '@/lib/saudeDados'
+import { salvarMetas, salvarLancamento, salvarResponsavelConta, mesAtual } from '@/lib/saudeDados'
 
 export const runtime = 'nodejs'
 
@@ -19,5 +19,7 @@ export async function PUT(req: NextRequest) {
   const out: Record<string, unknown> = { ok: true, mes }
   if ('metas' in b) out.metas = await salvarMetas(clienteId, b.metas)
   if (b.lancamento && typeof b.lancamento === 'object') out.lancamento = await salvarLancamento(clienteId, mes, b.lancamento, (session.user as any)?.email)
+  // F4: quem responde pela conta ('' volta ao padrão: gestor de projetos do squad).
+  if (typeof b.responsavelConta === 'string') out.responsavelConta = (await salvarResponsavelConta(clienteId, b.responsavelConta)) ? b.responsavelConta.trim().toLowerCase() : null
   return NextResponse.json(out)
 }

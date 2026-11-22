@@ -123,8 +123,11 @@ async function rodarAlertas(): Promise<NextResponse> {
   // que dá a tendência mês a mês. Idempotente, como o fechamento acima.
   let saudeFotografada: string | null = null
   try { const { fotografarMesAnterior } = await import('@/lib/saudeDados'); saudeFotografada = await fotografarMesAnterior() } catch (e) { await capturarErro('cron/alertas:saude', e) }
+  // F4: cor piorou desde a última vista = aviso ao responsável pela conta (uma passada por dia).
+  let saudeAvisos = 0
+  try { const { verificarPioraDeCorDoDia } = await import('@/lib/saudeDados'); saudeAvisos = await verificarPioraDeCorDoDia() } catch (e) { await capturarErro('cron/alertas:saude-cor', e) }
 
-  return NextResponse.json({ ok: true, aprovacoes, entregas, renovacoes, riscos, mesesFechados, saudeFotografada, postsVerificados: emAprovacao.length, clientesVerificados: clientes.length })
+  return NextResponse.json({ ok: true, aprovacoes, entregas, renovacoes, riscos, mesesFechados, saudeFotografada, saudeAvisos, postsVerificados: emAprovacao.length, clientesVerificados: clientes.length })
 }
 
 async function avisarRiscosDeAtraso(clientes: Cliente[]): Promise<number> {

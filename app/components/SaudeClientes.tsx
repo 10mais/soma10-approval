@@ -11,7 +11,8 @@ import { useIsMobile } from '@/lib/useIsMobile'
 import { fecharFora } from '@/lib/fecharModal'
 import { toast } from '@/lib/toast'
 import { CRITERIOS, type Cor, type ChaveCriterio, type ConfigSaude } from '@/lib/saudeCliente'
-import type { SaudeCliente } from '@/lib/saudeDados'
+import type { SaudeCliente, ReuniaoCliente } from '@/lib/saudeDados'
+import { OBJETIVOS } from '@/lib/metricasAds'
 import LimiteDeErro from './LimiteDeErro'
 import Folha from './Folha'
 
@@ -245,6 +246,7 @@ function PainelInterno({ c, mes, cfg, criar, mobile, onClose, onMudou, onAbrirTa
   const [prazo, setPrazo] = useState(daqui7)
   const [salvando, setSalvando] = useState(false)
   const [lancando, setLancando] = useState<ChaveCriterio | null>(null)
+  const [trocandoResp, setTrocandoResp] = useState(false)
   const ativo = c.acao && c.acao.status !== 'concluido' ? c.acao : undefined
 
   useEffect(() => {
@@ -355,6 +357,7 @@ function PainelInterno({ c, mes, cfg, criar, mobile, onClose, onMudou, onAbrirTa
             </div>
           </section>
 
+          <Reunioes c={c} mes={mes} onMudou={onMudou} />
           <details style={{ borderTop: '1px solid var(--v2-rule)', padding: '16px 0' }}>
             <summary style={{ cursor: 'pointer', fontSize: 15, fontWeight: 700, color: 'var(--v2-ink)', minHeight: 32 }}>Metas do cliente ({c.metas.length})</summary>
             <EditarMetas c={c} onPronto={onMudou} />
@@ -366,8 +369,20 @@ function PainelInterno({ c, mes, cfg, criar, mobile, onClose, onMudou, onAbrirTa
             </p>
           </details>
 
-          <footer style={{ marginTop: 8, paddingTop: 16, borderTop: '1px solid var(--v2-rule)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: 'var(--v2-ink3)' }}>
-            <span>Conta com {c.responsavelConta}</span><span>{moeda(c.fee)}/mês</span>
+          <footer style={{ marginTop: 8, paddingTop: 16, borderTop: '1px solid var(--v2-rule)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12.5, color: 'var(--v2-ink3)' }}>
+            {trocandoResp ? (
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+                <label htmlFor="sc-conta" style={{ whiteSpace: 'nowrap' }}>Conta com</label>
+                <select id="sc-conta" autoFocus defaultValue={c.responsavelEmail || ''} style={{ ...campo, minHeight: 40, flex: 1, minWidth: 0 }}
+                  onChange={async e => { if (await salvarCliente({ clienteId: c.clienteId, responsavelConta: e.target.value })) { setTrocandoResp(false); toast('Responsável pela conta salvo.', 'sucesso'); onMudou() } }}>
+                  <option value="">Padrão (gestor de projetos do squad)</option>
+                  {equipe.map(p => <option key={p.email} value={p.email}>{p.nome || p.email}</option>)}
+                </select>
+              </span>
+            ) : (
+              <span>Conta com {c.responsavelConta} <button type="button" onClick={() => setTrocandoResp(true)} style={{ ...linkBtn, fontSize: 12.5, minHeight: 32, padding: '0 4px' }}>Trocar</button></span>
+            )}
+            <span>{moeda(c.fee)}/mês</span>
           </footer>
         </div>
         <div style={{ flexShrink: 0, borderTop: '1px solid var(--v2-rule)', padding: mobile ? '12px 16px calc(12px + var(--safe-bottom))' : '14px 32px' }}>{rodapeBotao}</div>
@@ -403,19 +418,21 @@ function LancarResultado({ c, mes, onPronto }: { c: SaudeCliente; mes: string; o
   if (!c.metas.length) return <div style={{ marginTop: 10, padding: 14, borderRadius: 12, background: 'var(--v2-surface2)' }}><p style={{ margin: '0 0 8px', fontSize: 13.5, color: 'var(--v2-ink2)' }}>Cadastre a meta do cliente primeiro (até 3 indicadores com meta mensal).</p><EditarMetas c={c} onPronto={onPronto} /></div>
   return (
     <div style={{ marginTop: 10, padding: 14, borderRadius: 12, background: 'var(--v2-surface2)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-      {c.metas.map(m => (
+      {c.metas.map(m => m.fonte === 'anuncios' ? (
+        <p key={m.id} style={{ margin: 0, fontSize: 13.5, color: 'var(--v2-ink2)' }}><strong style={{ color: 'var(--v2-ink)' }}>{m.nome}</strong>: vem dos anúncios · {c.lancamento.realizados?.find(r => r.metaId === m.id)?.realizado ?? 'sem lançamento no mês'} de {m.meta}</p>
+      ) : (
         <div key={m.id}><label style={rotuloCampo} htmlFor={`sc-r-${m.id}`}>{m.nome}: realizado em {nomeMes(mes)} (meta {m.meta})</label>
           <input id={`sc-r-${m.id}`} type="number" inputMode="decimal" min={0} value={vals[m.id] || ''} onChange={e => setVals(s => ({ ...s, [m.id]: e.target.value }))} style={campo} /></div>
       ))}
       <button type="button" style={{ ...btnSec, alignSelf: 'flex-start' }} onClick={async () => {
-        if (await salvarCliente({ clienteId: c.clienteId, mes, lancamento: { realizados: c.metas.map(m => ({ metaId: m.id, realizado: vals[m.id] === '' ? null : Number(vals[m.id]) })) } })) onPronto()
+        if (await salvarCliente({ clienteId: c.clienteId, mes, lancamento: { realizados: c.metas.filter(m => m.fonte !== 'anuncios').map(m => ({ metaId: m.id, realizado: vals[m.id] === '' ? null : Number(vals[m.id]) })) } })) onPronto()
       }}>Salvar lançamento</button>
     </div>
   )
 }
 
 function EditarMetas({ c, onPronto }: { c: SaudeCliente; onPronto: () => void }) {
-  const [metas, setMetas] = useState(() => (c.metas.length ? c.metas : [{ id: '', nome: '', meta: 0, fonte: 'manual' as const }]).map(m => ({ ...m, meta: m.meta ? String(m.meta) : '' })))
+  const [metas, setMetas] = useState(() => (c.metas.length ? c.metas : [{ id: '', nome: '', meta: 0, fonte: 'manual' as const }]).map(m => ({ ...m, meta: m.meta ? String(m.meta) : '', origem: m.fonte === 'anuncios' && m.objetivo ? m.objetivo : '' })))
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
       {metas.map((m, i) => (
@@ -423,15 +440,96 @@ function EditarMetas({ c, onPronto }: { c: SaudeCliente; onPronto: () => void })
           <div><label style={rotuloCampo} htmlFor={`sc-mn-${i}`}>Indicador</label><input id={`sc-mn-${i}`} value={m.nome} placeholder="Ex.: leads no mês" onChange={e => setMetas(l => l.map((x, k) => (k === i ? { ...x, nome: e.target.value } : x)))} style={campo} /></div>
           <div><label style={rotuloCampo} htmlFor={`sc-mv-${i}`}>Meta mensal</label><input id={`sc-mv-${i}`} type="number" inputMode="decimal" min={0} value={m.meta} onChange={e => setMetas(l => l.map((x, k) => (k === i ? { ...x, meta: e.target.value } : x)))} style={campo} /></div>
           <button type="button" aria-label="Remover meta" onClick={() => setMetas(l => l.filter((_, k) => k !== i))} style={{ ...btnSec, minHeight: 44, width: 44, padding: 0 }}>×</button>
+          <div style={{ gridColumn: '1 / -1' }}><label style={rotuloCampo} htmlFor={`sc-mo-${i}`}>De onde vem o número</label>
+            <select id={`sc-mo-${i}`} value={m.origem} onChange={e => setMetas(l => l.map((x, k) => (k === i ? { ...x, origem: e.target.value } : x)))} style={campo}>
+              <option value="">A equipe lança à mão</option>
+              {OBJETIVOS.map(o => <option key={o.chave} value={o.chave}>Anúncios: {o.resultado.plural} ({o.label})</option>)}
+            </select></div>
         </div>
       ))}
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-        {metas.length < 3 && <button type="button" style={{ ...linkBtn, fontSize: 13.5 }} onClick={() => setMetas(l => [...l, { id: '', nome: '', meta: '', fonte: 'manual' }])}>+ Indicador</button>}
+        {metas.length < 3 && <button type="button" style={{ ...linkBtn, fontSize: 13.5 }} onClick={() => setMetas(l => [...l, { id: '', nome: '', meta: '', fonte: 'manual', origem: '' }])}>+ Indicador</button>}
         <button type="button" style={btnSec} onClick={async () => {
-          if (await salvarCliente({ clienteId: c.clienteId, metas: metas.map((m, i) => ({ id: m.id || `meta-${Date.now().toString(36)}-${i}`, nome: m.nome, meta: Number(m.meta), fonte: m.fonte })) })) { toast('Metas salvas.', 'sucesso'); onPronto() }
+          if (await salvarCliente({ clienteId: c.clienteId, metas: metas.map((m, i) => ({ id: m.id || `meta-${Date.now().toString(36)}-${i}`, nome: m.nome, meta: Number(m.meta), fonte: m.origem ? 'anuncios' : 'manual', objetivo: m.origem || undefined })) })) { toast('Metas salvas.', 'sucesso'); onPronto() }
         }}>Salvar metas</button>
       </div>
     </div>
+  )
+}
+
+/** Reuniões com o cliente (F3): pauta padrão. A presença do cliente entra no engajamento. */
+function Reunioes({ c, mes, onMudou }: { c: SaudeCliente; mes: string; onMudou: () => void }) {
+  const hoje = useMemo(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }, [])
+  const [aberto, setAberto] = useState(false)
+  const [data, setData] = useState(hoje)
+  const [presente, setPresente] = useState<boolean | null>(null)
+  const [resultados, setResultados] = useState('')
+  const [entregas, setEntregas] = useState('')
+  const [proximos, setProximos] = useState('')
+  const [percepcao, setPercepcao] = useState(0)
+  const [salvando, setSalvando] = useState(false)
+  const doMes = c.reunioes.filter(r => r.data.slice(0, 7) === mes)
+
+  async function salvar() {
+    if (presente == null) { toast('Diga se o cliente esteve presente.', 'erro'); return }
+    setSalvando(true)
+    const r = await fetch('/api/saude/reuniao', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clienteId: c.clienteId, data, presente, resultados, entregas, proximosPassos: proximos, percepcao: percepcao || undefined }) }).catch(() => null)
+    setSalvando(false)
+    if (!r?.ok) { toast('Não foi possível registrar a reunião.', 'erro'); return }
+    toast('Reunião registrada.', 'sucesso')
+    setAberto(false); setPresente(null); setResultados(''); setEntregas(''); setProximos(''); setPercepcao(0); setData(hoje)
+    onMudou()
+  }
+  async function excluir(r: ReuniaoCliente) {
+    const ok = await fetch('/api/saude/reuniao', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clienteId: c.clienteId, id: r.id }) }).then(x => x.ok).catch(() => false)
+    if (!ok) { toast('Não foi possível excluir.', 'erro'); return }
+    toast('Reunião excluída.', 'sucesso'); onMudou()
+  }
+
+  const opcao = (ativo: boolean) => ({ ...btnSec, flex: 1, background: ativo ? 'var(--v2-ink)' : 'var(--v2-surface)', color: ativo ? 'var(--v2-surface)' : 'var(--v2-ink)', borderColor: ativo ? 'var(--v2-ink)' : 'var(--v2-rule)' })
+  return (
+    <details style={{ borderTop: '1px solid var(--v2-rule)', padding: '16px 0' }}>
+      <summary style={{ cursor: 'pointer', fontSize: 15, fontWeight: 700, color: 'var(--v2-ink)', minHeight: 32 }}>Reuniões ({doMes.length} no mês)</summary>
+      {!aberto && <button type="button" onClick={() => setAberto(true)} style={{ ...btnSec, marginTop: 10 }}>+ Registrar reunião</button>}
+      {aberto && (
+        <div style={{ marginTop: 10, padding: 14, borderRadius: 12, background: 'var(--v2-surface2)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div><label style={rotuloCampo} htmlFor="sc-rd">Data</label><input id="sc-rd" type="date" max={hoje} value={data} onChange={e => setData(e.target.value)} style={campo} /></div>
+          <div><span style={rotuloCampo}>O cliente esteve presente?</span>
+            <div style={{ display: 'flex', gap: 8 }} role="group" aria-label="Presença do cliente">
+              <button type="button" aria-pressed={presente === true} onClick={() => setPresente(true)} style={opcao(presente === true)}>Sim</button>
+              <button type="button" aria-pressed={presente === false} onClick={() => setPresente(false)} style={opcao(presente === false)}>Não</button>
+            </div></div>
+          <div><label style={rotuloCampo} htmlFor="sc-rr">Resultados</label><textarea id="sc-rr" rows={2} value={resultados} onChange={e => setResultados(e.target.value)} style={{ ...campo, resize: 'vertical' }} /></div>
+          <div><label style={rotuloCampo} htmlFor="sc-re">Entregas</label><textarea id="sc-re" rows={2} value={entregas} onChange={e => setEntregas(e.target.value)} style={{ ...campo, resize: 'vertical' }} /></div>
+          <div><label style={rotuloCampo} htmlFor="sc-rp">Próximos passos</label><textarea id="sc-rp" rows={2} value={proximos} onChange={e => setProximos(e.target.value)} style={{ ...campo, resize: 'vertical' }} /></div>
+          <div><span style={rotuloCampo}>Percepção do cliente (1 a 5)</span>
+            <div style={{ display: 'flex', gap: 6 }} role="group" aria-label="Percepção do cliente">
+              {[1, 2, 3, 4, 5].map(n => <button key={n} type="button" aria-pressed={percepcao === n} onClick={() => setPercepcao(p => (p === n ? 0 : n))} style={{ ...opcao(percepcao === n), padding: 0 }}>{n}</button>)}
+            </div></div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <button type="button" onClick={salvar} disabled={salvando} style={btnPrim}>{salvando ? 'Salvando…' : 'Registrar'}</button>
+            <button type="button" onClick={() => setAberto(false)} style={{ ...linkBtn, color: 'var(--v2-ink2)' }}>Cancelar</button>
+          </div>
+        </div>
+      )}
+      {c.reunioes.length > 0 && (
+        <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {c.reunioes.map(r => (
+            <li key={r.id} style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--v2-rule)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, color: 'var(--v2-ink)' }}>
+                <strong>{ddmm(r.data)}</strong>
+                <span style={{ color: r.presente ? 'var(--v2-ok)' : 'var(--v2-hot)' }}>{r.presente ? 'Cliente presente' : 'Cliente ausente'}</span>
+                {r.percepcao ? <span style={{ color: 'var(--v2-ink3)' }}>· percepção {r.percepcao}/5</span> : null}
+                <button type="button" aria-label={`Excluir reunião de ${ddmm(r.data)}`} onClick={() => excluir(r)} style={{ ...linkBtn, marginLeft: 'auto', color: 'var(--v2-ink3)', fontSize: 12.5, minHeight: 32 }}>Excluir</button>
+              </div>
+              {[['Resultados', r.resultados], ['Entregas', r.entregas], ['Próximos passos', r.proximosPassos]].filter(([, t]) => t).map(([rot, t]) => (
+                <p key={rot} style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--v2-ink2)', whiteSpace: 'pre-wrap' }}><span style={{ color: 'var(--v2-ink3)' }}>{rot}:</span> {t}</p>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
   )
 }
 

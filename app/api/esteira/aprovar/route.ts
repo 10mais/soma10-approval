@@ -74,6 +74,14 @@ export async function POST(req: NextRequest) {
     } catch { /* nunca bloqueia */ }
   }
 
+  // SAÚDE DO CLIENTE (Mudança 4, F3): quanto tempo o cliente levou para decidir. Grava antes
+  // de `aguardandoDesde` ser apagado abaixo; só decisão do próprio cliente, e nunca bloqueia.
+  const semDataNoCriativo = !post.dataAgendada && (acao === 'aprovar_criativo' || (acao === 'corrigir_legenda' && post.etapa !== 'aprovacao_copy'))
+  if (role === 'cliente' && ['aprovar_copy', 'ajuste_copy', 'aprovar_criativo', 'ajuste_criativo', 'corrigir_legenda'].includes(acao) && !semDataNoCriativo) {
+    const { registrarTempoAprovacao } = await import('@/lib/saudeDados')
+    await registrarTempoAprovacao(post as any)
+  }
+
   // APROVACAO INTERNA E SOBERANA (decisao do dono, 07/09): a equipe pode tirar
   // uma peca de 'reprovado' / 'corrigir' e seguir. A decisao anterior do cliente
   // fica registrada (log dele) mas deixa de travar a linha; o motivo e limpo e o

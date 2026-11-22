@@ -127,8 +127,45 @@ export function criterioPagamento(marcado: SituacaoPagamento | undefined, fonte:
   return { chave: 'pagamento', valor: 100, origem: 'automatico', detalhe: 'Sem marcação no mês: conta como em dia' }
 }
 
-export type MetaCliente = { id: string; nome: string; meta: number; fonte: 'manual' | 'anuncios' }
+export type MetaCliente = { id: string; nome: string; meta: number; fonte: 'manual' | 'anuncios'; objetivo?: string } // objetivo = chave de lib/metricasAds (fonte anuncios)
 export type RealizadoMeta = { metaId: string; realizado: number | null; origem: 'manual' | 'automatico' }
+
+/**
+ * Meta que vem dos anúncios (F3): soma o resultado das campanhas do cliente com aquele objetivo,
+ * só no nível de campanha (público e anúncio repetiriam o mesmo número) e pelo mês de início do
+ * lançamento. Reconhecimento conta alcance. Sem lançamento no mês = sem número (não vira zero).
+ */
+export function realizadosDosAnuncios(
+  metas: MetaCliente[],
+  campanhas: { id: string; objetivo?: string; excluidoEm?: string }[],
+  metricas: { campanhaId: string; nivel?: string; data?: string; resultados?: number; alcance?: number; excluidoEm?: string }[],
+  mes: string,
+): RealizadoMeta[] {
+  const out: RealizadoMeta[] = []
+  for (const m of metas) {
+    if (m.fonte !== 'anuncios' || !m.objetivo) continue
+    const ids = new Set(campanhas.filter(c => !c.excluidoEm && c.objetivo === m.objetivo).map(c => c.id))
+    const doMes = metricas.filter(x => !x.excluidoEm && ids.has(x.campanhaId) && (x.nivel || 'campanha') === 'campanha' && (x.data || '').slice(0, 7) === mes)
+    if (!doMes.length) continue
+    const campo = m.objetivo === 'reconhecimento' ? 'alcance' : 'resultados'
+    out.push({ metaId: m.id, realizado: doMes.reduce((s, x) => s + (Number(x[campo]) || 0), 0), origem: 'automatico' })
+  }
+  return out
+}
+
+/** Junta o lançado à mão com o que veio dos anúncios: meta dos anúncios usa o automático quando há. */
+export function juntarRealizados(manuais: RealizadoMeta[], automaticos: RealizadoMeta[]): RealizadoMeta[] {
+  const auto = new Map(automaticos.map(a => [a.metaId, a]))
+  return [...manuais.filter(m => !auto.has(m.metaId)), ...automaticos]
+}
+
+/** Horas que o cliente levou para decidir (aprovar ou pedir ajuste), com uma casa. Inválido = null. */
+export function horasDeEspera(desde: string | undefined, agora: Date = new Date()): number | null {
+  const t = desde ? new Date(desde).getTime() : NaN
+  if (!Number.isFinite(t)) return null
+  const h = (agora.getTime() - t) / 3600000
+  return h >= 0 && h < 24 * 120 ? Math.round(h * 10) / 10 : null
+}
 
 /** Resultado × meta: média de realizado ÷ meta (cada uma limitada a 100%) das metas com número no mês. */
 export function criterioResultado(metas: MetaCliente[], realizados: RealizadoMeta[]): ValorCriterio {

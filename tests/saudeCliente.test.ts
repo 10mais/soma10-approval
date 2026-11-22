@@ -3,6 +3,7 @@ import {
   notaDaSaude, corDaNota, normalizarConfigSaude, CONFIG_SAUDE_PADRAO,
   criterioEntregas, criterioNps, criterioPagamento, criterioResultado, criterioEngajamento,
   resumoSaude, ordenarPorRisco, variacao, mesesAnteriores, piorou, acaoDaTarefa, type ValorCriterio,
+  realizadosDosAnuncios, juntarRealizados, horasDeEspera,
 } from '@/lib/saudeCliente'
 
 // Mudança 4 (22/11/2026): saúde do cliente com critérios objetivos.
@@ -140,5 +141,40 @@ describe('painel', () => {
     expect(piorou(null, 'amarelo')).toBe(true)
     expect(piorou('amarelo', 'amarelo')).toBe(false)
     expect(piorou('amarelo', 'verde')).toBe(false)
+  })
+})
+
+describe('F3: meta dos anúncios e tempo de aprovação', () => {
+  const metas = [
+    { id: 'l', nome: 'Leads', meta: 100, fonte: 'anuncios' as const, objetivo: 'leads' },
+    { id: 'a', nome: 'Alcance', meta: 5000, fonte: 'anuncios' as const, objetivo: 'reconhecimento' },
+    { id: 'm', nome: 'Vendas', meta: 10, fonte: 'manual' as const },
+    { id: 'v', nome: 'Visitas', meta: 50, fonte: 'anuncios' as const, objetivo: 'visitas_perfil' },
+  ]
+  const campanhas = [{ id: 'c1', objetivo: 'leads' }, { id: 'c2', objetivo: 'leads' }, { id: 'c3', objetivo: 'reconhecimento' }, { id: 'c4', objetivo: 'leads', excluidoEm: '2026-11-01' }]
+  const metricas = [
+    { campanhaId: 'c1', nivel: 'campanha', data: '2026-11-03', resultados: 30 },
+    { campanhaId: 'c2', nivel: 'campanha', data: '2026-11-10', resultados: 25 },
+    { campanhaId: 'c1', nivel: 'publico', data: '2026-11-03', resultados: 30 }, // repete a campanha: não soma
+    { campanhaId: 'c1', nivel: 'campanha', data: '2026-10-28', resultados: 99 }, // outro mês
+    { campanhaId: 'c4', nivel: 'campanha', data: '2026-11-05', resultados: 70 }, // campanha excluída
+    { campanhaId: 'c3', nivel: 'campanha', data: '2026-11-05', resultados: 1, alcance: 4200 },
+  ]
+  it('soma o resultado do objetivo no mês, só no nível de campanha; reconhecimento usa alcance; sem lançamento = sem número', () => {
+    expect(realizadosDosAnuncios(metas, campanhas, metricas, '2026-11')).toEqual([
+      { metaId: 'l', realizado: 55, origem: 'automatico' },
+      { metaId: 'a', realizado: 4200, origem: 'automatico' },
+    ])
+  })
+  it('o automático vence o manual da mesma meta; o resto do manual fica', () => {
+    const r = juntarRealizados([{ metaId: 'l', realizado: 10, origem: 'manual' }, { metaId: 'm', realizado: 8, origem: 'manual' }], [{ metaId: 'l', realizado: 55, origem: 'automatico' }])
+    expect(r).toEqual([{ metaId: 'm', realizado: 8, origem: 'manual' }, { metaId: 'l', realizado: 55, origem: 'automatico' }])
+  })
+  it('horas de espera com uma casa; data inválida ou no futuro = null', () => {
+    const agora = new Date('2026-11-22T15:00:00Z')
+    expect(horasDeEspera('2026-11-21T12:30:00Z', agora)).toBe(26.5)
+    expect(horasDeEspera(undefined, agora)).toBeNull()
+    expect(horasDeEspera('xx', agora)).toBeNull()
+    expect(horasDeEspera('2026-11-23T00:00:00Z', agora)).toBeNull()
   })
 })

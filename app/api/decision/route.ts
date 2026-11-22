@@ -126,6 +126,13 @@ async function decidir(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: 'acesso suspenso por pendência de pagamento' }, { status: 403 })
   }
 
+  // SAÚDE DO CLIENTE (Mudança 4, F3): quanto tempo o cliente levou para decidir. Grava antes de
+  // `aguardandoDesde` ser apagado; decisão da equipe pelo cliente não conta. Nunca bloqueia.
+  if (!autorizadoPorEquipe) {
+    const { registrarTempoAprovacao } = await import('@/lib/saudeDados')
+    await registrarTempoAprovacao(post as any)
+  }
+
   // FOTOGRAFIA do material ANTES de qualquer alteração. A partir daqui o código
   // sobrescreve post.legenda/headline/etc com o que o cliente mandou; sem esta
   // cópia o valor ORIGINAL some para sempre e a tela de Solicitações fica sem ter
