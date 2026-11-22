@@ -33,6 +33,7 @@ import { useT, useArea, useIdioma } from '@/app/components/Idioma'
 import { localeDe } from '@/lib/i18n'
 import { procedimentosPorContato, casaProcedimento, opcoesFiltroProcedimento, type ProcedimentoFeito } from '@/lib/procedimentosPaciente'
 import { CAMPOS_FICHA, CATEGORIAS_ANOTACAO, categoriaAnotacao, camposPreenchidos, alertaAlergia, type FichaClinica, type AnotacaoPaciente, type CategoriaAnotacao } from '@/lib/fichaPaciente'
+import PontosPaciente from './PontosPaciente'
 
 type Estagio = { id: string; nome: string; ordem: number; ganho?: boolean; perdido?: boolean; pipelineId?: string }
 type Empresa = { id: string; nome: string; segmento?: string; site?: string; instagram?: string; telefone?: string; observacoes?: string }
@@ -2069,6 +2070,9 @@ function ContatoModalTela({ contato, prefill, onClose, onSalvo, podeExcluir = fa
               )}
             </div>
           )}
+
+          {/* PONTOS (pedido do dono em 22/11/2026): saldo, resgate e o link da paciente. Some com o programa desligado. */}
+          {perfilClinica && contato?.id && <PontosPaciente contatoId={contato.id} nome={contato.nome} />}
 
           {perfilClinica && contato?.id && (
             <div>

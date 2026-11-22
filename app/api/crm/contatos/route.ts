@@ -9,6 +9,7 @@ import { getPerfilInstancia } from '@/lib/perfisInstancia'
 import { resolverEscopoLoja, podeEscreverNaLoja } from '@/lib/escopoLoja'
 import { soDigitosDoc } from '@/lib/cnpj'
 import { sanitizarFicha, novaAnotacao, juntarAnotacao } from '@/lib/fichaPaciente'
+import { apagarPontosDoContato } from '@/lib/pontosServidor'
 
 export const runtime = 'nodejs'
 
@@ -251,7 +252,7 @@ export async function DELETE(req: NextRequest) {
   if (idsParam) {
     const ids = idsParam.split(',').map(s => s.trim()).filter(Boolean)
     if (!ids.length) return NextResponse.json({ error: 'ids obrigatório' }, { status: 400 })
-    for (const cid of ids) await redis.del(`contato:${cid}`)
+    for (const cid of ids) { await redis.del(`contato:${cid}`); await apagarPontosDoContato(cid) }
     await redis.srem('crm:contatos', ...(ids as [string, ...string[]]))
     return NextResponse.json({ ok: true, excluidos: ids.length })
   }
@@ -259,5 +260,7 @@ export async function DELETE(req: NextRequest) {
   if (!id) return NextResponse.json({ error: 'id obrigatório' }, { status: 400 })
   await redis.del(`contato:${id}`)
   await redis.srem('crm:contatos', id)
+  // Pontos (clínica): resgates e link da paciente saem junto com o contato.
+  await apagarPontosDoContato(id)
   return NextResponse.json({ ok: true })
 }

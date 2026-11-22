@@ -71,6 +71,7 @@ const MapasMentais = dynamic(() => import('../components/MapasMentais'), { ssr: 
 const PersonalList = dynamic(() => import('../components/PersonalList'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const SeuDia = dynamic(() => import('../components/SeuDia'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const QuadroFuncoes = dynamic(() => import('../components/QuadroFuncoes'), { ssr: false, loading: () => <LoadingPlaceholder /> })
+const ProgramaPontosConfig = dynamic(() => import('../components/ProgramaPontosConfig'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const CRM = dynamic(() => import('../components/CRM'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const LogsCliente = dynamic(() => import('../components/LogsCliente'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const CargaEquipe = dynamic(() => import('../components/CargaEquipe'), { ssr: false, loading: () => <LoadingPlaceholder /> })
@@ -5160,7 +5161,7 @@ function Dashboard() {
 
             {/* Hub de configurações — abas */}
             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', borderBottom: '1px solid var(--v2-rule)' }}>
-              {([['geral', tr('dash.geral')], ['operacional', tr('dash.operacional')], ['notificacoes', tr('dash.notificacoes')], ['integracoes', tr('dash.integracoes')], ['permissoes', tr('dash.permissoes')], ['sistema', tr('dash.saude-sistema')], ['regras', tr('dash.regras-mes')], ['onboarding', tr('dash.onboarding')]] as [typeof abaConfig, string][]).map(([k, l]) => (
+              {([['geral', tr('dash.geral')], ['operacional', tr('dash.operacional')], ['notificacoes', tr('dash.notificacoes')], ['integracoes', tr('dash.integracoes')], ['permissoes', tr('dash.permissoes')], ['sistema', tr('dash.saude-sistema')], ['regras', tr('dash.regras-mes')], ['onboarding', tr('dash.onboarding')], ...(perfilClinica ? [['pontos' as any, tr('pts.programa')]] : [])] as [typeof abaConfig, string][]).map(([k, l]) => (
                 <button key={k} onClick={() => setAbaConfig(k)} style={{ padding: '9px 16px', border: 'none', borderBottom: abaConfig === k ? '2px solid var(--v2-amber-on)' : '2px solid transparent', background: 'none', cursor: 'pointer', fontWeight: 700, fontSize: 13, color: abaConfig === k ? 'var(--v2-ink)' : 'var(--v2-ink3)', marginBottom: -1 }}>{l}</button>
               ))}
               <span style={{ width: 1, height: 20, background: 'var(--v2-rule)', margin: '0 6px' }} />
@@ -5172,6 +5173,15 @@ function Dashboard() {
                 </button>
               ))}
             </div>
+
+            {/* PROGRAMA DE PONTOS da paciente (pedido do dono em 22/11/2026; lib/pontos) — só na clínica. */}
+            {(abaConfig as string) === 'pontos' && perfilClinica && (
+            <div style={{ background: 'var(--v2-surface)', borderRadius: 16, padding: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
+              <h3 style={{ margin: '0 0 4px', fontSize: 15, color: 'var(--v2-ink)' }}>{tr('pts.programa')}</h3>
+              <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--v2-ink3)' }}>{tr('pts.programa-ajuda')}</p>
+              <ProgramaPontosConfig />
+            </div>
+            )}
 
             {abaConfig === 'operacional' && (
             <div style={{ background: 'var(--v2-surface)', borderRadius: 16, padding: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>

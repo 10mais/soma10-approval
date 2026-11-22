@@ -6,6 +6,7 @@ import { WaConversa } from '@/lib/whatsapp'
 import { IgConversa } from '@/lib/instagramDM'
 import { bloqueiaPapel } from '@/lib/permissoesPapel'
 import { fundirFichas, fundirAnotacoes } from '@/lib/fichaPaciente'
+import { moverPontos } from '@/lib/pontosServidor'
 
 export const runtime = 'nodejs'
 
@@ -94,7 +95,10 @@ export async function POST(req: NextRequest) {
   const igConvs = igIds.length ? ((await Promise.all(igIds.map(i => redis.get<IgConversa>(`ig:conversa:${i}`)))).filter(Boolean) as IgConversa[]) : []
   await Promise.all(igConvs.filter(c => c.contatoId === secundarioId).map(c => redis.set(`ig:conversa:${c.id}`, { ...c, contatoId: principalId })))
 
-  // 6) Grava o principal fundido e remove o secundário
+  // 6) Pontos (clínica): resgates e o link da paciente passam para o principal
+  await moverPontos(secundarioId, principalId).catch(() => {})
+
+  // 7) Grava o principal fundido e remove o secundário
   await redis.set(`contato:${principalId}`, fundir(principal, secundario))
   await redis.del(`contato:${secundarioId}`)
   await redis.srem('crm:contatos', secundarioId)
