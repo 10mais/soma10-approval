@@ -365,7 +365,7 @@ function PainelInterno({ c, mes, cfg, criar, mobile, onClose, onMudou, onAbrirTa
           <details style={{ borderTop: '1px solid var(--v2-rule)', padding: '16px 0' }}>
             <summary style={{ cursor: 'pointer', fontSize: 15, fontWeight: 700, color: 'var(--v2-ink)', minHeight: 32 }}>NPS</summary>
             <p style={{ margin: '10px 0 0', fontSize: 14, color: 'var(--v2-ink2)' }}>
-              {c.ultimoNps ? <>Última nota <strong style={{ color: 'var(--v2-ink)' }}>{c.ultimoNps.nota}</strong> em {ddmm(c.ultimoNps.em.slice(0, 10))}{c.ultimoNps.comentario ? ` · "${c.ultimoNps.comentario}"` : ''}</> : 'Ainda não respondeu. O envio trimestral automático entra na próxima fase.'}
+              {c.ultimoNps ? <>Última nota <strong style={{ color: 'var(--v2-ink)' }}>{c.ultimoNps.nota}</strong> em {ddmm(c.ultimoNps.em.slice(0, 10))}{c.ultimoNps.comentario ? ` · "${c.ultimoNps.comentario}"` : ''}</> : 'Ainda não respondeu. O convite sai sozinho por e-mail na primeira semana de janeiro, abril, julho e outubro.'}
             </p>
           </details>
 

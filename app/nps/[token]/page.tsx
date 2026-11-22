@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 export default function NpsPage() {
   const { token } = useParams()
   const periodo = useSearchParams().get('p') === 'trimestral' ? 'trimestral' : 'mensal'
-  const [dados, setDados] = useState<{ clienteNome: string; logo: string } | null>(null)
+  const [dados, setDados] = useState<{ clienteNome: string; logo: string; jaRespondeu?: boolean } | null>(null)
   const [score, setScore] = useState<number | null>(null)
   const [comentario, setComentario] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -36,18 +36,18 @@ export default function NpsPage() {
           <p style={{ color: '#b91c1c', textAlign: 'center', fontSize: 14 }}>{erro}</p>
         ) : !dados ? (
           <p style={{ color: '#aaa', textAlign: 'center' }}>Carregando…</p>
-        ) : enviado ? (
+        ) : enviado || dados.jaRespondeu ? (
           <div style={{ textAlign: 'center', padding: '20px 0' }}>
             <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#dcfce7', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
             </div>
-            <h2 style={{ margin: 0, fontSize: 20, color: '#111' }}>Obrigado pelo seu feedback!</h2>
+            <h2 style={{ margin: 0, fontSize: 20, color: '#111' }}>{enviado ? 'Obrigado pelo seu feedback!' : 'Esta avaliação já foi respondida.'}</h2>
             <p style={{ margin: '6px 0 0', fontSize: 14, color: '#888' }}>Sua opinião ajuda a melhorar nosso trabalho.</p>
           </div>
         ) : (
           <>
             {dados.logo && <img src={dados.logo} alt="" style={{ width: 56, height: 56, borderRadius: 12, objectFit: 'contain', marginBottom: 16 }} />}
-            <h2 style={{ margin: '0 0 6px', fontSize: 20, color: '#111' }}>Como está sua experiência com a {dados.clienteNome}?</h2>
+            <h2 style={{ margin: '0 0 6px', fontSize: 20, color: '#111' }}>Como está o nosso trabalho para {dados.clienteNome}?</h2>
             <p style={{ margin: '0 0 20px', fontSize: 14, color: '#888' }}>De 0 a 10, o quanto você recomendaria nosso trabalho?</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(11, 1fr)', gap: 6, marginBottom: 8 }}>
               {Array.from({ length: 11 }).map((_, n) => (

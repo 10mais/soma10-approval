@@ -127,7 +127,11 @@ async function rodarAlertas(): Promise<NextResponse> {
   let saudeAvisos = 0
   try { const { verificarPioraDeCorDoDia } = await import('@/lib/saudeDados'); saudeAvisos = await verificarPioraDeCorDoDia() } catch (e) { await capturarErro('cron/alertas:saude-cor', e) }
 
-  return NextResponse.json({ ok: true, aprovacoes, entregas, renovacoes, riscos, mesesFechados, saudeFotografada, saudeAvisos, postsVerificados: emAprovacao.length, clientesVerificados: clientes.length })
+  // F5: NPS trimestral (convites na 1ª semana de jan/abr/jul/out + lembrete de 7 dias), uma passada por dia.
+  let nps: { convites: number; lembretes: number } | null = null
+  try { const { npsDoDia } = await import('@/lib/npsEnvio'); nps = await npsDoDia() } catch (e) { await capturarErro('cron/alertas:nps', e) }
+
+  return NextResponse.json({ ok: true, aprovacoes, entregas, renovacoes, riscos, mesesFechados, saudeFotografada, saudeAvisos, nps, postsVerificados: emAprovacao.length, clientesVerificados: clientes.length })
 }
 
 async function avisarRiscosDeAtraso(clientes: Cliente[]): Promise<number> {

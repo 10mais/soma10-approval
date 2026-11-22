@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redis, Post, Cliente, podeCliente } from '@/lib/redis'
 import { list } from '@vercel/blob'
-import nodemailer from 'nodemailer'
+import { enviarEmail } from '@/lib/email'
 import { notificarEquipe, notificarDono, notificar } from '@/lib/notificacoes'
 import { clienteSuspenso } from '@/lib/suspensao'
 import { checarRate } from '@/lib/rateLimit'
@@ -339,12 +339,6 @@ async function decidir(req: NextRequest): Promise<NextResponse> {
 
   // Email
   try {
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || 'smtp.titan.email',
-      port: Number(process.env.SMTP_PORT) || 587,
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-    })
-
     const labels: Record<string, string> = { approved: 'APROVADO', corrected: 'CORREÇÃO SOLICITADA', rejected: 'REPROVADO' }
     const colors: Record<string, string> = { approved: '#22c55e', corrected: '#ffc00f', rejected: '#ef4444' }
 
@@ -352,10 +346,9 @@ async function decidir(req: NextRequest): Promise<NextResponse> {
       ? `<h3>Anotações:</h3><ol>${annotations.map((a: any, i: number) => `<li><strong>Ponto ${i + 1}:</strong> ${a.text}</li>`).join('')}</ol>`
       : ''
 
-    await transporter.sendMail({
-      from: `"Soma10 Approval" <${process.env.SMTP_USER}>`,
-      to: NOTIFY_EMAIL,
-      subject: `${labels[type]} — ${(post as any).clienteNome || (post as any).cliente}`,
+    const envio = await enviarEmail({
+      para: NOTIFY_EMAIL,
+      assunto: `${labels[type]} — ${(post as any).clienteNome || (post as any).cliente}`,
       html: `
         <div style="font-family:sans-serif;max-width:600px;margin:0 auto">
           <div style="background:${colors[type]};padding:24px;border-radius:12px 12px 0 0;text-align:center">
@@ -372,6 +365,7 @@ async function decidir(req: NextRequest): Promise<NextResponse> {
         </div>
       `,
     })
+    if (!envio.ok && envio.erro) console.error('Erro email:', envio.erro)
   } catch (e) { console.error('Erro email:', e) }
 
   // Aprovado: entra na FILA de agendados. O cron/publicar publica na hora certa (se há data

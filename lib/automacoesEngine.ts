@@ -130,18 +130,13 @@ async function acaoNotificar(p: any, ctx: Record<string, any>) {
 }
 
 async function enviarEmail(p: any, ctx: Record<string, any>) {
-  if (!process.env.SMTP_USER) return
+  const { enviarEmail: enviar, emailConfigurado } = await import('./email')
+  if (!emailConfigurado()) return
   let para = ''
   if (p.para === 'custom') para = interpolar(p.email, ctx)
   else { const c = await clienteDe(ctx); para = c?.loginEmail || '' }
   if (!para) return
-  const nodemailer = (await import('nodemailer')).default
-  const transporter = nodemailer.createTransport({ host: process.env.SMTP_HOST || 'smtp.titan.email', port: Number(process.env.SMTP_PORT) || 587, auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } })
-  await transporter.sendMail({
-    from: `"Soma10" <${process.env.SMTP_USER}>`, to: para,
-    subject: interpolar(p.assunto, ctx) || 'Soma10',
-    text: interpolar(p.corpo, ctx),
-  }).catch(() => {})
+  await enviar({ nomeRemetente: 'Soma10', para, assunto: interpolar(p.assunto, ctx) || 'Soma10', texto: interpolar(p.corpo, ctx) })
 }
 
 async function atribuirResponsavel(p: any, ctx: Record<string, any>) {
