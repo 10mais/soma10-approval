@@ -201,6 +201,21 @@ describe('funil do mês', () => {
   })
 })
 
+describe('consulta importada do sistema anterior (22/11)', () => {
+  const imp = (id: string, status: string, dataInicio: string): AgendamentoP =>
+    ({ id, contatoId: 'imp-' + id, status, dataInicio, criadoEm: em(11, 12), criadoPor: 'Importação', importacao: 'lote1' })
+  it('fica fora do "agendou" (metas, comercial e funil), mas o comparecimento dela conta', () => {
+    const ags = [imp('i1', 'agendado', em(11, 20)), imp('i2', 'atendido', em(11, 10))]
+    const cards = metasDoPeriodo({ agendamentos: ags, contatos: [], negocios: [], metasSemana: normalizaMetasSemana(null), de: SEG, ate: DOM, agora: AGORA })
+    expect(cards.find(c => c.chave === 'consultasNovas')?.realizado).toBe(0)
+    expect(cards.find(c => c.chave === 'retornos')?.realizado).toBe(0)
+    expect(cards.find(c => c.chave === 'comparecimentos')?.realizado).toBe(1)
+    expect(semanaDaComercial({ usuarios: [], agendamentos: ags, tarefas: [], negocios: [], mensagens: [], de: SEG, ate: DOM, agora: AGORA })).toEqual([])
+    const [ini, fim] = intervaloMes(2026, 10)
+    expect(funilDoMes({ negocios: [], agendamentos: ags, contatos: [], de: ini, ate: fim })).toMatchObject({ agendaram: 0, compareceram: 1 })
+  })
+})
+
 describe('agenda por profissional (pedido do dono em 22/11)', () => {
   const equipe: UsuarioP[] = [
     { email: 'Ana@Clinica.com', nome: 'Dra. Ana', role: 'usuario', recebeAgenda: true },

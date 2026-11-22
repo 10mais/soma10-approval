@@ -286,6 +286,7 @@ export type Agendamento = {
   registroAtendimento?: string // evolução/prontuário simples escrito ao atender (dado de saúde — só no banco isolado da clínica)
   procedimentosRealizados?: string[] // clínicas: o que a paciente realizou neste atendimento (nomes do catálogo de procedimentos)
   valorInvestido?: number // clínicas: quanto a paciente investiu neste atendimento (R$)
+  importacao?: string // id do lote quando veio do sistema anterior (lib/importacao): fica fora do "agendou" do painel e das metas
   criadoEm: string
   criadoPor?: string
 }

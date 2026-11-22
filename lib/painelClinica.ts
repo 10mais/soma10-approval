@@ -42,7 +42,10 @@ const fimDoDiaYmd = (ymd?: string): number => {
 export const normNome = (s?: string) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 
 // ── Tipos de entrada (só o que as regras leem) ───────────────────────────────
-export type AgendamentoP = { id: string; contatoId?: string; status: string; dataInicio: string; criadoEm?: string; criadoPor?: string; profissionalEmail?: string; profissionalNome?: string }
+// `importacao`: veio do sistema anterior (lib/importacao). Conta como consulta que
+// existiu (nova × retorno, comparecimento, agenda do profissional), mas nunca como
+// "agendou" de ninguém: ninguém marcou agora.
+export type AgendamentoP = { id: string; contatoId?: string; status: string; dataInicio: string; criadoEm?: string; criadoPor?: string; profissionalEmail?: string; profissionalNome?: string; importacao?: string }
 export type ContatoP = { id: string; nome?: string; telefone?: string; ultimoProcedimento?: string; ultimoContato?: string }
 export type TarefaP = { id: string; tipo?: string; status: string; responsavelEmail?: string; responsavelNome?: string; prazo?: string; concluidoEm?: string }
 export type CadenciaP = { quando?: string; feito?: boolean; feitoEm?: string; feitoPor?: string }
@@ -141,7 +144,7 @@ export function metasDoPeriodo(p: {
   metasSemana: MetasSemana; metasAno?: MetaAno[]; de: Date; ate: Date; agora: Date
 }): CardMeta[] {
   const classe = classificarNovaRetorno(p.agendamentos, p.contatos)
-  const marcados = (p.agendamentos || []).filter(a => a.status !== 'cancelado' && noIntervalo(a.criadoEm, p.de, p.ate))
+  const marcados = (p.agendamentos || []).filter(a => a.status !== 'cancelado' && !a.importacao && noIntervalo(a.criadoEm, p.de, p.ate))
   const novas = marcados.filter(a => classe.get(a.id) === 'nova').length
   const retornos = marcados.length - novas
   const nesteDia = (a: AgendamentoP, st: string) => a.status === st && noIntervalo(a.dataInicio, p.de, p.ate)
@@ -286,6 +289,7 @@ export function semanaDaComercial(p: {
   }
 
   for (const a of p.agendamentos || []) {
+    if (a?.importacao) continue // veio do sistema anterior: não é trabalho de ninguém desta semana
     const pessoa = quem(undefined, a?.criadoPor)
     if (!pessoa) continue
     if (a.status !== 'cancelado' && dentro(a.criadoEm)) linha(pessoa).agendou++
@@ -362,7 +366,7 @@ export function funilDoMes(p: {
   const nova = (a: AgendamentoP) => classe.get(a.id) === 'nova'
   const padrao = p.pipelinePadraoId || p.pipelineEntradaId
   const entraram = (p.negocios || []).filter(n => (!p.pipelineEntradaId || (n.pipelineId || padrao) === p.pipelineEntradaId) && noIntervalo(n.criadoEm, p.de, p.ate)).length
-  const agendaram = (p.agendamentos || []).filter(a => a.status !== 'cancelado' && nova(a) && noIntervalo(a.criadoEm, p.de, p.ate)).length
+  const agendaram = (p.agendamentos || []).filter(a => a.status !== 'cancelado' && !a.importacao && nova(a) && noIntervalo(a.criadoEm, p.de, p.ate)).length
   const compareceram = (p.agendamentos || []).filter(a => a.status === 'atendido' && nova(a) && noIntervalo(a.dataInicio, p.de, p.ate)).length
   const r = realizadoNoIntervalo(p.negocios || [], p.de, p.ate, p.pipelineTratamentosId || '')
   return { entraram, agendaram, compareceram, fecharam: r.qtd, valorFechado: r.valor }
