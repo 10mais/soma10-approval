@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   notaDaSaude, corDaNota, normalizarConfigSaude, CONFIG_SAUDE_PADRAO,
   criterioEntregas, criterioNps, criterioPagamento, criterioResultado, criterioEngajamento,
-  resumoSaude, ordenarPorRisco, variacao, mesesAnteriores, piorou, type ValorCriterio,
+  resumoSaude, ordenarPorRisco, variacao, mesesAnteriores, piorou, acaoDaTarefa, type ValorCriterio,
 } from '@/lib/saudeCliente'
 
 // Mudança 4 (22/11/2026): saúde do cliente com critérios objetivos.
@@ -101,6 +101,16 @@ describe('critério: NPS, pagamento, resultado, engajamento', () => {
     expect(ambos.valor).toBe(75)
     expect(ambos.detalhe).toBe('Presente em 1 de 1 reunião, aprova em 36 h em média')
     expect(criterioEngajamento([], [], 24).valor).toBeNull()
+  })
+})
+
+describe('plano de ação (é uma tarefa)', () => {
+  it('título sem o prefixo, status simplificado, prazo como dia; descartada some', () => {
+    const a = acaoDaTarefa({ id: 't1', titulo: 'Plano de saúde: Reunião de alinhamento', status: 'em_revisao', responsavelNome: 'Ana', prazo: '2026-11-28T23:59:59-03:00' })
+    expect(a).toEqual({ id: 't1', titulo: 'Reunião de alinhamento', responsavel: 'Ana', responsavelEmail: undefined, prazo: '2026-11-28', status: 'em_andamento' })
+    expect(acaoDaTarefa({ id: 't2', titulo: 'x', status: 'concluido' })?.status).toBe('concluido')
+    expect(acaoDaTarefa({ id: 't3', titulo: 'x', status: 'descartado' })).toBeUndefined()
+    expect(acaoDaTarefa(null)).toBeUndefined()
   })
 })
 

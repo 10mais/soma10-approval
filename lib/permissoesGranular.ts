@@ -49,6 +49,7 @@ const ABAS: { key: string; categoria: string; perfil?: 'clinica' | 'turismo' | '
   { key: 'processos', categoria: 'Assessoria', perfil: 'cidadania' },
   { key: 'produtos', categoria: 'Varejo', perfil: 'telefonia' },
   { key: 'rentabilidade', categoria: 'Gestão' },
+  { key: 'saude', categoria: 'Gestão' },
   { key: 'clientes', categoria: 'Gestão' },
 ]
 

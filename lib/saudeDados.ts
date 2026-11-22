@@ -15,7 +15,7 @@
 import { redis, Cliente, Tarefa, Marco, NpsResposta, Usuario } from './redis'
 import {
   notaDaSaude, normalizarConfigSaude, criterioEntregas, criterioNps, criterioPagamento, criterioResultado, criterioEngajamento,
-  resumoSaude, ordenarPorRisco, variacao, mesesAnteriores,
+  resumoSaude, ordenarPorRisco, variacao, mesesAnteriores, acaoDaTarefa, type AcaoSaude,
   type ConfigSaude, type Cor, type MetaCliente, type RealizadoMeta, type SituacaoPagamento, type Criterio, type PontoTendencia,
 } from './saudeCliente'
 import { mensalidadeCliente } from './receitaRecorrente'
@@ -30,7 +30,7 @@ export type SaudeCliente = {
   nota: number | null; cor: Cor | null; corAnterior?: Cor | null
   tendencia: PontoTendencia[]; variacao: number | null
   fee: number; motivo: string; criterios: Criterio[]
-  acao?: { id: string; titulo: string; responsavel: string; prazo: string; status: string } // F4
+  acao?: AcaoSaude // plano de ação = uma tarefa do cliente (saude:acao:{clienteId})
   responsavelConta: string; responsavelEmail?: string
   ultimoNps?: { nota: number; comentario?: string; em: string }
   metas: MetaCliente[]; lancamento: LancamentoMes
@@ -43,6 +43,7 @@ const k = {
   reunioes: (c: string) => `saude:reunioes:${c}`,
   aprov: (c: string, m: string) => `saude:aprov:${c}:${m}`,
   foto: (m: string) => `saude:mes:${m}`,
+  acao: (c: string) => `saude:acao:${c}`,
 }
 export const chavesSaude = k
 
@@ -88,12 +89,13 @@ export async function painelSaude(mes: string, agora = new Date()): Promise<{ me
   const fotos = (await Promise.all(anteriores.map(m => redis.get<FotoSaude>(k.foto(m)).catch(() => null)))).filter(Boolean) as FotoSaude[]
 
   const saida: SaudeCliente[] = await Promise.all(clientes.map(async c => {
-    const [metas, lanc, reunioes, aprov, npsIds] = await Promise.all([
+    const [metas, lanc, reunioes, aprov, npsIds, acaoRef] = await Promise.all([
       redis.get<MetaCliente[]>(k.metas(c.id)).catch(() => null),
       redis.get<LancamentoMes>(k.lanc(c.id, mes)).catch(() => null),
       redis.get<ReuniaoCliente[]>(k.reunioes(c.id)).catch(() => null),
       redis.lrange<number>(k.aprov(c.id, mes), 0, -1).catch(() => [] as number[]),
       redis.smembers(`cliente:${c.id}:nps`).catch(() => [] as string[]),
+      redis.get<{ tarefaId: string }>(k.acao(c.id)).catch(() => null),
     ])
     const nps = npsIds.length ? ((await redis.mget<(NpsResposta | null)[]>(...npsIds.map(i => `nps:${i}`))).filter(Boolean) as NpsResposta[]) : []
     const npsAteOMes = nps.filter(r => diaDoInstante(r.criadoEm) <= fimDoMes)
@@ -116,6 +118,7 @@ export async function painelSaude(mes: string, agora = new Date()): Promise<{ me
     const ultimaFoto = fotos[fotos.length - 1]
     const ultimoNps = [...nps].sort((a, b) => b.criadoEm.localeCompare(a.criadoEm))[0]
     const resp = responsavelDaConta(c)
+    const acao = acaoRef?.tarefaId ? acaoDaTarefa(tarefas.find(t => t.id === acaoRef.tarefaId) as any) : undefined
     return {
       clienteId: c.id, nome: c.nome, logo: (c as any).logo || undefined,
       nota: n.nota, cor: n.cor, corAnterior: ultimaFoto?.porCliente[c.id]?.cor ?? null,
@@ -124,7 +127,7 @@ export async function painelSaude(mes: string, agora = new Date()): Promise<{ me
       fee: mensalidadeCliente(c as any), motivo: n.motivo, criterios: n.criterios,
       responsavelConta: nomeDe(resp) || 'Sem responsável', responsavelEmail: resp,
       ultimoNps: ultimoNps ? { nota: ultimoNps.score, comentario: ultimoNps.comentario, em: ultimoNps.criadoEm } : undefined,
-      metas: metas || [], lancamento,
+      metas: metas || [], lancamento, ...(acao ? { acao } : {}),
     }
   }))
 

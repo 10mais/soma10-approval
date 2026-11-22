@@ -209,6 +209,19 @@ export function mesesAnteriores(mes: string, n: number): string[] {
   return out
 }
 
+// ---------------------------------------------------------------- plano de ação
+// A ação do plano de saúde é uma TAREFA do cliente (decisão 7 do plano, 22/11): aparece no
+// quadro, ganha aviso de prazo e conta nas vagas. O painel só lê o estado dela.
+export const PREFIXO_ACAO = 'Plano de saúde: '
+export type AcaoSaude = { id: string; titulo: string; responsavel: string; responsavelEmail?: string; prazo: string; status: 'a_fazer' | 'em_andamento' | 'concluido' }
+
+export function acaoDaTarefa(t: { id: string; titulo?: string; status?: string; responsavelNome?: string; responsavelEmail?: string; prazo?: string } | null | undefined): AcaoSaude | undefined {
+  if (!t || t.status === 'descartado') return undefined
+  const titulo = (t.titulo || '').startsWith(PREFIXO_ACAO) ? (t.titulo || '').slice(PREFIXO_ACAO.length) : (t.titulo || '')
+  const status: AcaoSaude['status'] = t.status === 'concluido' ? 'concluido' : t.status === 'a_fazer' ? 'a_fazer' : 'em_andamento'
+  return { id: t.id, titulo, responsavel: t.responsavelNome || t.responsavelEmail || 'Sem responsável', responsavelEmail: t.responsavelEmail, prazo: diaDoInstante(t.prazo), status }
+}
+
 /** Mudou para pior (verde→amarelo, qualquer→vermelho)? É o gatilho do alerta (F4). */
 export function piorou(antes: Cor | null | undefined, agora: Cor | null): boolean {
   if (!agora || agora === 'verde') return false

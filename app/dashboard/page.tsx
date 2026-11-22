@@ -53,6 +53,7 @@ const RegrasDoMes = dynamic(() => import('../components/RegrasDoMes'), { ssr: fa
 const OnboardingConfig = dynamic(() => import('../components/OnboardingConfig'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const ClientesTodos = dynamic(() => import('../components/ClientesTodos'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const SplashRegra = dynamic(() => import('../components/SplashRegra'), { ssr: false })
+const SaudeClientes = dynamic(() => import('../components/SaudeClientes'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const GestaoTarefas = dynamic(() => import('../components/GestaoTarefas'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const Playbook = dynamic(() => import('../components/Playbook'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const MinhaConta = dynamic(() => import('../components/MinhaConta'), { ssr: false, loading: () => <LoadingPlaceholder /> })
@@ -206,6 +207,7 @@ const ICONE_ABA: Record<string, string> = {
   agentes: 'M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
   documentos: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8M8 9h2',
   conversao: 'M3 3v18h18M18 9l-5 5-3-3-4 4',
+  saude: 'M22 12h-4l-3 9L9 3l-3 9H2',
   mapas: 'M6 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM9 6h6a3 3 0 0 1 3 3v6M6 9v6',
   'meu-card': 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   equipe: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
@@ -377,7 +379,7 @@ function Dashboard() {
   const { idioma } = useIdioma()
   // Título de grupo do menu pelo dicionário (lib/i18n) quando a chave existe; senão, o que veio.
   const tituloGrupo = (grupo: string, titulo: string) => (TEXTOS[`grupo.${grupo}`] ? traduz(`grupo.${grupo}`, idioma) : titulo)
-  const [aba, setAbaRaw] = useState<'home' | 'posts' | 'planner' | 'calendario' | 'biblioteca' | 'clientes' | 'clientes-todos' | 'usuarios' | 'novo-post' | 'config' | 'analytics' | 'mensagens' | 'marca' | 'listening' | 'esteira' | 'studio' | 'fila' | 'agenda' | 'aprovacoes' | 'tarefas' | 'playbook' | 'minha-conta' | 'inbox' | 'campanhas' | 'candidaturas' | 'recrutamento' | 'rentabilidade' | 'modelos' | 'automacoes' | 'lista-pessoal' | 'carga' | 'crm' | 'agentes' | 'documentos' | 'conversao' | 'mapas' | 'solicitacoes' | 'reunioes' | 'frota' | 'viagens' | 'calendario-viagens' | 'reservas' | 'recebiveis' | 'procedimentos' | 'processos' | 'produtos' | 'vendas' | 'metas'>(() => {
+  const [aba, setAbaRaw] = useState<'home' | 'posts' | 'planner' | 'calendario' | 'biblioteca' | 'clientes' | 'clientes-todos' | 'usuarios' | 'novo-post' | 'config' | 'analytics' | 'mensagens' | 'marca' | 'listening' | 'esteira' | 'studio' | 'fila' | 'agenda' | 'aprovacoes' | 'tarefas' | 'playbook' | 'minha-conta' | 'inbox' | 'campanhas' | 'candidaturas' | 'recrutamento' | 'rentabilidade' | 'modelos' | 'automacoes' | 'lista-pessoal' | 'carga' | 'crm' | 'agentes' | 'documentos' | 'conversao' | 'mapas' | 'solicitacoes' | 'reunioes' | 'frota' | 'viagens' | 'calendario-viagens' | 'reservas' | 'recebiveis' | 'procedimentos' | 'processos' | 'produtos' | 'vendas' | 'metas' | 'saude'>(() => {
     if (typeof window !== 'undefined') {
       const salva = sessionStorage.getItem('soma10_aba')
       if (salva === 'esteira') return 'studio' // Esteira removida — abre o Studio
@@ -1003,7 +1005,7 @@ function Dashboard() {
   }
 
   // Mapa aba -> grupo (esconde e protege o acesso direto via sessionStorage)
-  const ABA_GRUPO: Record<string, string> = { tarefas: 'producao', esteira: 'producao', studio: 'producao', fila: 'producao', agenda: 'producao', planner: 'producao', carga: 'producao', playbook: 'estrategia', campanhas: 'estrategia', modelos: 'estrategia', automacoes: 'estrategia', crm: 'crm', metas: 'crm', conversao: 'crm', frota: 'crm', viagens: 'crm', 'calendario-viagens': 'crm', reservas: 'crm', procedimentos: 'crm', processos: 'crm', rentabilidade: 'financeiro', clientes: 'clientes' }
+  const ABA_GRUPO: Record<string, string> = { tarefas: 'producao', esteira: 'producao', studio: 'producao', fila: 'producao', agenda: 'producao', planner: 'producao', carga: 'producao', playbook: 'estrategia', campanhas: 'estrategia', modelos: 'estrategia', automacoes: 'estrategia', crm: 'crm', metas: 'crm', conversao: 'crm', frota: 'crm', viagens: 'crm', 'calendario-viagens': 'crm', reservas: 'crm', procedimentos: 'crm', processos: 'crm', rentabilidade: 'financeiro', saude: 'clientes', clientes: 'clientes' }
   useEffect(() => {
     // Modo clínica bloqueia o acesso direto às telas ocultas para qualquer papel.
     // Espera o perfil chegar (perfilLido): antes dele, `ocultas` é a lista da
@@ -2310,6 +2312,7 @@ function Dashboard() {
                 <>
                   <div style={{ height: 1, background: 'var(--v2-surface2)', margin: '10px 0' }} />
                   {podeGrupo('financeiro') && <NavBtn chave="rentabilidade" label="Financeiro" fontSize={13} />}
+                  {(roleView === 'admin' || roleView === 'gerente') && <NavBtn chave="saude" label="Saúde dos clientes" fontSize={13} />}
                   {roleView === 'admin' && (<>
                     <NavBtn chave="carga" label="Carga da equipe" fontSize={13} />
                     <NavBtn chave="usuarios" label={tr('dash.colaboradores')} fontSize={13} />
@@ -2326,6 +2329,7 @@ function Dashboard() {
                     <div style={{ height: 1, background: 'var(--v2-surface2)', margin: '12px 0' }} />
                     <span style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--v2-ink3)', textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 6px', padding: '0 4px' }}>{tr('dash.gestao')}</span>
                     <nav style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 12 }}>
+                      {(roleView === 'admin' || roleView === 'gerente') && <NavBtn chave="saude" label="Saúde dos clientes" fontSize={13} />}
                       <NavBtn chave="rentabilidade" label="Financeiro" fontSize={13} />
                     </nav>
                   </>)}
@@ -4975,6 +4979,10 @@ function Dashboard() {
         )}
 
         {/* RENTABILIDADE (admin only) */}
+        {/* SAÚDE DOS CLIENTES (Mudança 4, 22/11/2026): interno, admin e gerente. */}
+        {aba === 'saude' && (role === 'admin' || role === 'gerente') && (
+          <SaudeClientes onAbrirTarefa={id => { setTarefaAbrirId(id); setAba('tarefas') }} />
+        )}
         {aba === 'rentabilidade' && podeGrupo('financeiro') && (
           <Rentabilidade clientes={clientes as any} usuarios={usuarios as any} />
         )}
