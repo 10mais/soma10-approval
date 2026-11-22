@@ -4971,7 +4971,7 @@ function Dashboard() {
 
         {/* METAS — régua de vendas (perfil clínica). Equipe VÊ; só admin DEFINE. */}
         {aba === 'metas' && role !== 'cliente' && (role === 'vendas' || podeGrupo('crm')) && (
-          <Metas podeEditar={role === 'admin'} />
+          <Metas podeEditar={role === 'admin'} clinica={perfilClinica} />
         )}
 
         {/* RENTABILIDADE (admin only) */}

@@ -27,29 +27,51 @@ const dataCurta = (iso: string) => { const d = new Date(iso); return isNaN(d.get
 // Moram aqui porque é aqui que o admin define meta; o acompanhamento fica no
 // Painel do CRM (lib/painelClinica). Plano aprovado pelo dono em 13/11/2026.
 const CAMPOS_SEMANA = [['consultasNovas', 'pc.consultas-novas'], ['retornos', 'pc.retornos'], ['comparecimentos', 'pc.comparecimentos']] as const
+// Desde 22/11/2026 o cartão também guarda a meta de consultas por semana de
+// CADA profissional (pedido do dono); o acompanhamento é a tabela "Agenda por
+// profissional" do Painel do CRM.
+type ProfissionalMeta = { email: string; nome: string }
+const campoNumero: React.CSSProperties = { padding: '9px 11px', borderRadius: 9, border: '1.5px solid var(--v2-rule)', fontSize: 14, fontFamily: 'inherit', fontWeight: 700, color: 'var(--v2-ink)', background: 'var(--v2-surface)' }
 function MetasSemanaCard({ podeEditar }: { podeEditar: boolean }) {
   const tr = useT()
   const [metas, setMetas] = useState<MetasSemana | null>(null)
+  // Quem atende na Agenda (e quem já tem meta): a rota devolve junto com as metas.
+  const [profissionais, setProfissionais] = useState<ProfissionalMeta[]>([])
   const [editando, setEditando] = useState(false)
   const [form, setForm] = useState({ consultasNovas: '', retornos: '', comparecimentos: '' })
+  const [formProf, setFormProf] = useState<Record<string, string>>({})
   const [salvando, setSalvando] = useState(false)
   useEffect(() => {
-    fetch('/api/metas/semana').then(r => r.json()).then(d => setMetas(normalizaMetasSemana(d?.metas))).catch(() => setMetas(normalizaMetasSemana(null)))
+    fetch('/api/metas/semana').then(r => r.json()).then(d => {
+      setMetas(normalizaMetasSemana(d?.metas))
+      setProfissionais(Array.isArray(d?.profissionais) ? d.profissionais.filter((p: any) => p?.email) : [])
+    }).catch(() => setMetas(normalizaMetasSemana(null)))
   }, [])
+  // A lista junta quem a rota mandou com quem já tem meta gravada: se a lista da
+  // equipe não vier, salvar não apaga a meta de ninguém.
+  const listaProf = useMemo(() => {
+    const m = new Map(profissionais.map(p => [p.email.toLowerCase(), p.nome || p.email]))
+    for (const e of Object.keys(metas?.porProfissional || {})) if (!m.has(e)) m.set(e, e)
+    return Array.from(m.entries()).map(([email, nome]) => ({ email, nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'))
+  }, [profissionais, metas])
+  const metaProf = (email: string) => metas?.porProfissional?.[email] || 0
   function abrir() {
     if (!metas) return
     setForm({ consultasNovas: metas.consultasNovas ? String(metas.consultasNovas) : '', retornos: metas.retornos ? String(metas.retornos) : '', comparecimentos: metas.comparecimentos ? String(metas.comparecimentos) : '' })
+    setFormProf(Object.fromEntries(listaProf.map(p => [p.email, metaProf(p.email) ? String(metaProf(p.email)) : ''])))
     setEditando(true)
   }
   async function salvar() {
     setSalvando(true)
-    const r = await fetch('/api/metas/semana', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) }).then(x => x.json()).catch(() => null)
+    const r = await fetch('/api/metas/semana', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, porProfissional: formProf }) }).then(x => x.json()).catch(() => null)
     setSalvando(false)
     if (!r?.ok) { toast(r?.error || tr('pc.falha-metas'), 'erro'); return }
     setMetas(normalizaMetasSemana(r.metas)); setEditando(false); toast(tr('pc.salvo-metas'), 'sucesso')
   }
-  const vazio = !!metas && !metas.consultasNovas && !metas.retornos && !metas.comparecimentos
+  const temMetaProf = listaProf.some(p => metaProf(p.email) > 0)
+  const vazio = !!metas && !metas.consultasNovas && !metas.retornos && !metas.comparecimentos && !temMetaProf
   const botao: React.CSSProperties = { padding: '7px 14px', borderRadius: 9, border: '1px solid var(--v2-rule)', background: 'var(--v2-surface)', color: 'var(--v2-ink)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit' }
+  const rotuloNome: React.CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
   return (
     <div style={{ background: 'var(--v2-surface)', borderRadius: 14, padding: 18, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', marginBottom: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
@@ -64,11 +86,24 @@ function MetasSemanaCard({ podeEditar }: { podeEditar: boolean }) {
             {CAMPOS_SEMANA.map(([k, rot]) => (
               <label key={k} style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 700, color: 'var(--v2-ink3)' }}>
                 {tr(rot)}
-                <input type="number" min={0} step={1} inputMode="numeric" value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} placeholder="0"
-                  style={{ padding: '9px 11px', borderRadius: 9, border: '1.5px solid var(--v2-rule)', fontSize: 14, fontFamily: 'inherit', fontWeight: 700, color: 'var(--v2-ink)', background: 'var(--v2-surface)' }} />
+                <input type="number" min={0} step={1} inputMode="numeric" value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} placeholder="0" style={campoNumero} />
               </label>
             ))}
           </div>
+          {listaProf.length > 0 && (
+            <div style={{ marginTop: 16 }}>
+              <p style={{ margin: 0, fontSize: 12.5, fontWeight: 800, color: 'var(--v2-ink2)' }}>{tr('pc.agenda-prof')}</p>
+              <p style={{ margin: '2px 0 8px', fontSize: 11.5, color: 'var(--v2-ink3)', lineHeight: 1.5 }}>{tr('pc.agenda-prof-meta-ajuda')}</p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+                {listaProf.map(p => (
+                  <label key={p.email} style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 700, color: 'var(--v2-ink3)', minWidth: 0 }}>
+                    <span style={rotuloNome} title={p.nome}>{p.nome}</span>
+                    <input type="number" min={0} step={1} inputMode="numeric" value={formProf[p.email] ?? ''} onChange={e => setFormProf(f => ({ ...f, [p.email]: e.target.value }))} placeholder="0" aria-label={`${tr('pc.agenda-prof')}: ${p.nome}`} style={campoNumero} />
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
             <button onClick={() => setEditando(false)} style={botao}>{tr('comum.cancelar')}</button>
             <button onClick={salvar} disabled={salvando} style={{ ...botao, background: 'var(--v2-ink)', color: 'var(--v2-surface)', border: 'none', cursor: salvando ? 'wait' : 'pointer' }}>{salvando ? tr('crm.salvando') : tr('comum.salvar')}</button>
@@ -77,13 +112,28 @@ function MetasSemanaCard({ podeEditar }: { podeEditar: boolean }) {
       ) : vazio ? (
         <p style={{ margin: 0, fontSize: 13, color: 'var(--v2-ink3)' }}>{tr('pc.sem-metas-semana')}{podeEditar ? '' : ` ${tr('pc.so-admin')}`}</p>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
-          {CAMPOS_SEMANA.map(([k, rot]) => (
-            <div key={k} style={{ background: 'var(--v2-surface1)', borderRadius: 10, padding: '10px 12px' }}>
-              <p style={{ margin: 0, fontSize: 11.5, fontWeight: 700, color: 'var(--v2-ink3)' }}>{tr(rot)}</p>
-              <p style={{ margin: '3px 0 0', fontSize: 22, fontWeight: 800, color: 'var(--v2-ink)' }}>{metas[k] || '—'}</p>
+        <div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+            {CAMPOS_SEMANA.map(([k, rot]) => (
+              <div key={k} style={{ background: 'var(--v2-surface1)', borderRadius: 10, padding: '10px 12px' }}>
+                <p style={{ margin: 0, fontSize: 11.5, fontWeight: 700, color: 'var(--v2-ink3)' }}>{tr(rot)}</p>
+                <p style={{ margin: '3px 0 0', fontSize: 22, fontWeight: 800, color: 'var(--v2-ink)' }}>{metas[k] || '—'}</p>
+              </div>
+            ))}
+          </div>
+          {temMetaProf && (
+            <div style={{ marginTop: 14 }}>
+              <p style={{ margin: '0 0 8px', fontSize: 12.5, fontWeight: 800, color: 'var(--v2-ink2)' }}>{tr('pc.agenda-prof')}</p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
+                {listaProf.map(p => (
+                  <div key={p.email} style={{ background: 'var(--v2-surface1)', borderRadius: 10, padding: '8px 12px', minWidth: 0 }}>
+                    <p style={{ margin: 0, fontSize: 11.5, fontWeight: 700, color: 'var(--v2-ink3)', ...rotuloNome }} title={p.nome}>{p.nome}</p>
+                    <p style={{ margin: '2px 0 0', fontSize: 16, fontWeight: 800, color: 'var(--v2-ink)' }}>{metaProf(p.email) ? tr('pc.por-semana', { n: metaProf(p.email) }) : '—'}</p>
+                  </div>
+                ))}
+              </div>
             </div>
-          ))}
+          )}
         </div>
       )}
     </div>
@@ -141,7 +191,7 @@ function CampoMoeda({ valor, onMuda, placeholder }: { valor: string; onMuda: (v:
   )
 }
 
-export default function Metas({ podeEditar = false }: { podeEditar?: boolean }) {
+export default function Metas({ podeEditar = false, clinica = false }: { podeEditar?: boolean; clinica?: boolean }) {
   const hoje = new Date()
   const [ano, setAno] = useState(hoje.getFullYear())
   const [meta, setMeta] = useState<MetaAno>(metaVazia(hoje.getFullYear()))
@@ -209,7 +259,9 @@ export default function Metas({ podeEditar = false }: { podeEditar?: boolean }) 
         )}
       </div>
 
-      <MetasSemanaCard podeEditar={podeEditar} />
+      {/* Metas da semana (consultas, retornos, comparecimentos e a agenda de cada
+          profissional) são coisa da clínica: nos outros perfis o cartão some. */}
+      {clinica && <MetasSemanaCard podeEditar={podeEditar} />}
 
       {/* Funil: a clínica tem mais de um (Agendamentos e Tratamentos). A meta em
           R$ costuma viver no de tratamento — mas quem escolhe é quem olha. */}

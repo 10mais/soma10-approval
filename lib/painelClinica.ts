@@ -17,12 +17,17 @@
 // - Os três follow-ups que existem hoje (tarefa de retorno, cadência da
 //   oportunidade e "próximo contato") contam juntos. Unificar é decisão do dono
 //   ainda em aberto (docs/redesenho-clinica, §10.7) — aqui ninguém some.
+// - AGENDA POR PROFISSIONAL (pedido do dono em 22/11/2026): conta pela DATA DA
+//   CONSULTA, porque mede o quanto a agenda de cada profissional está cheia no
+//   período. Cancelada fica fora; falta ocupou o horário e conta, com o número
+//   de faltas ao lado.
 //
 // Puro (sem Redis, sem React): a rota /api/crm/painel-clinica carrega e chama;
 // a tela do Funil chama direto; o teste cobre.
 
 import { progresso, metaIntervalo, realizadoNoIntervalo, dataDoGanho, type MetaAno, type Progresso, type NegocioMeta } from './metas'
 import { telefoneWhatsApp } from './telefoneBR'
+import { ehProfissionalAgenda } from './agenda'
 
 const DIA = 86400000
 const tempo = (iso?: string): number => { const v = iso ? new Date(iso).getTime() : NaN; return Number.isFinite(v) ? v : NaN }
@@ -37,7 +42,7 @@ const fimDoDiaYmd = (ymd?: string): number => {
 export const normNome = (s?: string) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 
 // ── Tipos de entrada (só o que as regras leem) ───────────────────────────────
-export type AgendamentoP = { id: string; contatoId?: string; status: string; dataInicio: string; criadoEm?: string; criadoPor?: string }
+export type AgendamentoP = { id: string; contatoId?: string; status: string; dataInicio: string; criadoEm?: string; criadoPor?: string; profissionalEmail?: string; profissionalNome?: string }
 export type ContatoP = { id: string; nome?: string; telefone?: string; ultimoProcedimento?: string; ultimoContato?: string }
 export type TarefaP = { id: string; tipo?: string; status: string; responsavelEmail?: string; responsavelNome?: string; prazo?: string; concluidoEm?: string }
 export type CadenciaP = { quando?: string; feito?: boolean; feitoEm?: string; feitoPor?: string }
@@ -47,7 +52,7 @@ export type NegocioP = NegocioMeta & {
   atividades?: { tipo?: string; autor?: string; criadoEm?: string }[]
   agendamentos?: CadenciaP[]
 }
-export type UsuarioP = { email: string; nome?: string; role?: string }
+export type UsuarioP = { email: string; nome?: string; role?: string; recebeAgenda?: boolean; areaSaude?: string }
 export type EstagioP = { id: string; nome: string; ganho?: boolean; perdido?: boolean; pipelineId?: string }
 export type PipelineP = { id: string; nome: string; ordem?: number }
 export type MensagemEnviada = { tel: string; em: string; autor?: string }
@@ -94,12 +99,28 @@ export function classificarNovaRetorno(agendamentos: AgendamentoP[], contatos: C
 }
 
 // ── Metas da semana (quantidade) ─────────────────────────────────────────────
-export type MetasSemana = { consultasNovas: number; retornos: number; comparecimentos: number; atualizadoEm?: string; atualizadoPorNome?: string }
+// `porProfissional`: consultas por semana na agenda de cada profissional
+// (e-mail em minúsculas → número). Sem nenhuma, o campo nem aparece.
+export type MetasSemana = { consultasNovas: number; retornos: number; comparecimentos: number; porProfissional?: Record<string, number>; atualizadoEm?: string; atualizadoPorNome?: string }
+
+const MAX_METAS_PROFISSIONAL = 200
 
 export function normalizaMetasSemana(bruta: any): MetasSemana {
   const n = (v: any) => { const x = Math.round(Number(v)); return Number.isFinite(x) && x > 0 ? Math.min(x, 100000) : 0 }
+  const porProfissional: Record<string, number> = {}
+  const pp = bruta?.porProfissional
+  if (pp && typeof pp === 'object' && !Array.isArray(pp)) {
+    for (const [k, v] of Object.entries(pp)) {
+      const email = String(k || '').trim().toLowerCase()
+      const meta = n(v)
+      if (!meta || !email.includes('@') || email.length > 200) continue
+      if (Object.keys(porProfissional).length >= MAX_METAS_PROFISSIONAL) break
+      porProfissional[email] = meta
+    }
+  }
   return {
     consultasNovas: n(bruta?.consultasNovas), retornos: n(bruta?.retornos), comparecimentos: n(bruta?.comparecimentos),
+    ...(Object.keys(porProfissional).length ? { porProfissional } : {}),
     ...(bruta?.atualizadoEm ? { atualizadoEm: String(bruta.atualizadoEm) } : {}),
     ...(bruta?.atualizadoPorNome ? { atualizadoPorNome: String(bruta.atualizadoPorNome).slice(0, 80) } : {}),
   }
@@ -136,6 +157,48 @@ export function metasDoPeriodo(p: {
     card('comparecimentos', comparecimentos, metaContagemNoIntervalo(p.metasSemana.comparecimentos, p.de, p.ate), { faltas }),
     card('tratamentos', tratamentos, metaR$, { moeda: true }),
   ]
+}
+
+// ── Agenda por profissional ──────────────────────────────────────────────────
+// Uma linha por profissional: consultas na agenda dele no período (sem as
+// canceladas), quantas pacientes vieram, quantas faltaram e a meta da semana
+// levada ao período. Aparece quem atende na Agenda (mesmo com a semana vazia),
+// quem tem meta e quem tem consulta no período — quem saiu do cadastro continua
+// visível pelo nome gravado na consulta.
+export type LinhaProfissional = { chave: string; nome: string; agendados: number; vieram: number; faltas: number; meta: number }
+
+export function agendaPorProfissional(p: {
+  agendamentos: AgendamentoP[]; usuarios: UsuarioP[]; metasSemana: MetasSemana; de: Date; ate: Date
+}): LinhaProfissional[] {
+  const porEmail = new Map<string, UsuarioP>()
+  const porNome = new Map<string, UsuarioP>()
+  for (const u of p.usuarios || []) {
+    if (!u?.email) continue
+    porEmail.set(u.email.toLowerCase(), u)
+    if (u.nome) porNome.set(normNome(u.nome), u)
+  }
+  const metas = p.metasSemana?.porProfissional || {}
+  const linhas = new Map<string, LinhaProfissional>()
+  const linha = (chave: string, nome: string) => {
+    let l = linhas.get(chave)
+    if (!l) { l = { chave, nome, agendados: 0, vieram: 0, faltas: 0, meta: metaContagemNoIntervalo(metas[chave] || 0, p.de, p.ate) }; linhas.set(chave, l) }
+    return l
+  }
+  for (const u of p.usuarios || []) if (u?.email && u.role !== 'cliente' && ehProfissionalAgenda(u)) linha(u.email.toLowerCase(), u.nome || u.email)
+  for (const email of Object.keys(metas)) linha(email, porEmail.get(email)?.nome || email)
+  for (const a of p.agendamentos || []) {
+    if (!a || a.status === 'cancelado' || !noIntervalo(a.dataInicio, p.de, p.ate)) continue
+    const e = String(a.profissionalEmail || '').trim().toLowerCase()
+    const n = String(a.profissionalNome || '').trim()
+    const u = (e && porEmail.get(e)) || (n ? porNome.get(normNome(n)) : undefined)
+    const chave = u ? u.email.toLowerCase() : (e || (n ? 'nome:' + normNome(n) : ''))
+    if (!chave) continue
+    const l = linha(chave, u?.nome || n || e)
+    l.agendados++
+    if (a.status === 'atendido') l.vieram++
+    else if (a.status === 'faltou') l.faltas++
+  }
+  return Array.from(linhas.values()).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'))
 }
 
 // ── Semana da comercial ──────────────────────────────────────────────────────

@@ -93,10 +93,14 @@ export async function GET(req: NextRequest) {
     .filter(t => (t.status !== 'concluido' && t.status !== 'descartado') || (t.status === 'concluido' && instante(t.concluidoEm || null) >= de))
     .map(t => ({ id: t.id, tipo: t.tipo, status: t.status, responsavelEmail: t.responsavelEmail, responsavelNome: t.responsavelNome, prazo: t.prazo, concluidoEm: t.concluidoEm }))
 
-  // ── Equipe (nome, e-mail e papel — nada de senha) e metas
+  // ── Equipe (nome, e-mail, papel e se atende na Agenda — nada de senha) e metas
   const equipe = (await porSet<Usuario>('usuarios', 'usuario:'))
     .filter(u => u?.email && u.role !== 'cliente')
-    .map(u => ({ email: u.email, nome: u.nome, role: u.role }))
+    .map(u => ({
+      email: u.email, nome: u.nome, role: u.role,
+      ...(typeof u.recebeAgenda === 'boolean' ? { recebeAgenda: u.recebeAgenda } : {}),
+      ...(u.areaSaude ? { areaSaude: u.areaSaude } : {}),
+    }))
   const anos = Array.from(new Set([new Date(de).getFullYear(), new Date(ate).getFullYear()]))
   const metasAno: MetaAno[] = await Promise.all(anos.map(async ano => normalizaMeta(await redis.get<MetaAno>(`meta:${ano}`).catch(() => null), ano)))
   const metasSemana = normalizaMetasSemana(await redis.get<MetasSemana>('meta:semana-clinica').catch(() => null))

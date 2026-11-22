@@ -5,6 +5,7 @@ import { localeDe } from '@/lib/i18n'
 import { intervaloSemana, intervaloMes, CORES_SITUACAO, type MetaAno } from '@/lib/metas'
 import {
   metasDoPeriodo, semanaDaComercial, paradosHaDias, funilDoMes, pipelinesDaClinica, conversao, normalizaMetasSemana,
+  agendaPorProfissional,
   type MensagemEnviada, type TarefaP, type UsuarioP, type MetasSemana, type CardMeta, type ChaveCard,
 } from '@/lib/painelClinica'
 
@@ -128,6 +129,9 @@ export function PainelSemanaClinica({ negocios, contatos, agendamentos, estagios
   const parados = useMemo(() => dados ? paradosHaDias({ negocios, contatos, estagios, pipelines, ultimaMsgPorTel: dados.ultimaMsgPorTel, ultimaMsgPorContato: dados.ultimaMsgPorContato, agora }) : { itens: [], total: 0 },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [dados, negocios, contatos, estagios, pipelines])
+  // Agenda por profissional (pedido do dono em 22/11): conta pela data da consulta.
+  const profissionais = useMemo(() => dados ? agendaPorProfissional({ agendamentos, usuarios: dados.equipe, metasSemana: dados.metasSemana, de, ate }) : [],
+    [dados, agendamentos, de, ate])
 
   const alterna = (
     <div style={{ display: 'flex', gap: 3, background: 'var(--v2-surface2)', borderRadius: 9, padding: 3 }}>
@@ -155,6 +159,52 @@ export function PainelSemanaClinica({ negocios, contatos, agendamentos, estagios
           {cards.map(c => <CartaoMeta key={c.chave} c={c} />)}
         </div>
         <p style={dica}>{tr('pc.regra')}</p>
+
+        <div style={{ ...card, marginTop: 16 }}>
+          <span style={titulo}>{tr('pc.agenda-prof')}</span>
+          {profissionais.length === 0 ? <p style={{ margin: 0, fontSize: 13, color: 'var(--v2-ink3)' }}>{tr('pc.agenda-prof-vazio')}</p> : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 460 }}>
+                <thead>
+                  <tr>
+                    <th style={{ ...th, textAlign: 'left' }}>{tr('pc.col-profissional')}</th>
+                    <th style={{ ...th, textAlign: 'left' }}>{tr('pc.col-na-agenda')}</th>
+                    <th style={th}>{tr('pc.col-vieram')}</th>
+                    <th style={th}>{tr('pc.col-faltas')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {profissionais.map(l => {
+                    const batida = l.meta > 0 && l.agendados >= l.meta
+                    const largura = l.meta > 0 ? Math.min(100, Math.round((l.agendados / l.meta) * 100)) : 0
+                    return (
+                      <tr key={l.chave}>
+                        <td style={{ ...td, textAlign: 'left', fontWeight: 700, whiteSpace: 'normal' }}>{l.nome}</td>
+                        <td style={{ ...td, textAlign: 'left', minWidth: 180 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 15, fontWeight: 800 }}>{l.agendados}</span>
+                            {l.meta > 0 && <span style={{ fontSize: 12, color: 'var(--v2-ink3)' }}>{tr('pc.de-meta', { meta: l.meta })}</span>}
+                            {batida
+                              ? <span style={{ fontSize: 10.5, fontWeight: 800, color: CORES_SITUACAO.batida.cor, background: CORES_SITUACAO.batida.fundo, padding: '2px 8px', borderRadius: 999 }}>{tr('pc.meta-batida')}</span>
+                              : <span style={{ fontSize: 11.5, color: 'var(--v2-ink3)' }}>{l.meta > 0 ? tr('pc.faltam', { n: l.meta - l.agendados }) : tr('pc.sit.sem_meta')}</span>}
+                          </div>
+                          {l.meta > 0 && (
+                            <div style={{ height: 5, borderRadius: 999, background: 'var(--v2-surface2)', marginTop: 6, overflow: 'hidden' }}>
+                              <div style={{ width: `${largura}%`, height: '100%', background: batida ? CORES_SITUACAO.batida.cor : 'var(--v2-amber)', borderRadius: 999 }} />
+                            </div>
+                          )}
+                        </td>
+                        <td style={td}>{l.vieram}</td>
+                        <td style={{ ...td, color: l.faltas ? 'var(--v2-hot)' : 'var(--v2-ink)', fontWeight: l.faltas ? 800 : 400 }}>{l.faltas}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p style={dica}>{tr('pc.agenda-prof-dica')}</p>
+        </div>
 
         <div style={{ ...card, marginTop: 16 }}>
           <span style={titulo}>{tr(modo === 'mes' ? 'pc.comercial-mes' : 'pc.comercial-semana')}</span>

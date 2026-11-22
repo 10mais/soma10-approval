@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
   pipelinesDaClinica, classificarNovaRetorno, normalizaMetasSemana, metaContagemNoIntervalo, metasDoPeriodo,
   semanaDaComercial, chaveTelefone, paradosHaDias, funilDoMes, conversao, passaMesFunil, CHAVE_SEM_AUTOR,
-  type AgendamentoP, type NegocioP,
+  agendaPorProfissional,
+  type AgendamentoP, type NegocioP, type UsuarioP,
 } from '@/lib/painelClinica'
 import { intervaloSemana, intervaloMes, metaVazia } from '@/lib/metas'
 
@@ -197,6 +198,60 @@ describe('funil do mês', () => {
   it('conversão entre etapas, sem base não há número', () => {
     expect(conversao(10, 5)).toBe(50)
     expect(conversao(0, 3)).toBeNull()
+  })
+})
+
+describe('agenda por profissional (pedido do dono em 22/11)', () => {
+  const equipe: UsuarioP[] = [
+    { email: 'Ana@Clinica.com', nome: 'Dra. Ana', role: 'usuario', recebeAgenda: true },
+    { email: 'bia@clinica.com', nome: 'Bia', role: 'usuario', areaSaude: 'Estética' }, // cadastro antigo: vale a área
+    { email: 'caio@clinica.com', nome: 'Caio', role: 'vendas', recebeAgenda: false },  // usa a agenda, não recebe paciente
+  ]
+  const consulta = (id: string, prof: string, status: string, dataInicio: string, criadoEm = em(11, 2)): AgendamentoP =>
+    ({ id, status, dataInicio, criadoEm, profissionalEmail: prof })
+  const semMeta = normalizaMetasSemana(null)
+  const linhaDe = (linhas: ReturnType<typeof agendaPorProfissional>, nome: string) => linhas.find(l => l.nome === nome)
+
+  it('conta pela DATA DA CONSULTA: marcada antes para esta semana conta; marcada nesta semana para a próxima, não', () => {
+    const linhas = agendaPorProfissional({ usuarios: equipe, metasSemana: semMeta, de: SEG, ate: DOM, agendamentos: [
+      consulta('c1', 'ana@clinica.com', 'agendado', em(11, 12), em(10, 20)),
+      consulta('c2', 'ana@clinica.com', 'agendado', em(11, 18), em(11, 10)),
+    ] })
+    expect(linhaDe(linhas, 'Dra. Ana')?.agendados).toBe(1)
+  })
+  it('cancelada fica fora; falta ocupou o horário e aparece em faltas; atendida conta em vieram', () => {
+    const linhas = agendaPorProfissional({ usuarios: equipe, metasSemana: semMeta, de: SEG, ate: DOM, agendamentos: [
+      consulta('d1', 'ana@clinica.com', 'atendido', em(11, 10)),
+      consulta('d2', 'ana@clinica.com', 'faltou', em(11, 11)),
+      consulta('d3', 'ana@clinica.com', 'cancelado', em(11, 12)),
+      consulta('d4', 'ANA@clinica.com', 'confirmado', em(11, 13)),
+    ] })
+    expect(linhaDe(linhas, 'Dra. Ana')).toMatchObject({ agendados: 3, vieram: 1, faltas: 1 })
+  })
+  it('quem atende na Agenda aparece mesmo com a semana vazia; quem não recebe paciente fica fora', () => {
+    const linhas = agendaPorProfissional({ usuarios: equipe, metasSemana: semMeta, de: SEG, ate: DOM, agendamentos: [] })
+    expect(linhas.map(l => l.nome)).toEqual(['Bia', 'Dra. Ana'])
+    expect(linhas.every(l => l.agendados === 0 && l.meta === 0)).toBe(true)
+  })
+  it('quem tem meta aparece mesmo sem receber paciente, e a consulta de quem saiu do cadastro aparece pelo nome', () => {
+    const metas = normalizaMetasSemana({ porProfissional: { 'caio@clinica.com': 5 } })
+    const linhas = agendaPorProfissional({ usuarios: equipe, metasSemana: metas, de: SEG, ate: DOM, agendamentos: [
+      { id: 'e1', status: 'agendado', dataInicio: em(11, 10), profissionalEmail: 'saiu@clinica.com', profissionalNome: 'Dra. Carla' },
+    ] })
+    expect(linhas.map(l => l.nome)).toEqual(['Bia', 'Caio', 'Dra. Ana', 'Dra. Carla'])
+    expect(linhaDe(linhas, 'Caio')?.meta).toBe(5)
+    expect(linhaDe(linhas, 'Dra. Carla')?.agendados).toBe(1)
+  })
+  it('a meta da semana vale para o mês na proporção dos dias', () => {
+    const metas = normalizaMetasSemana({ porProfissional: { 'ana@clinica.com': 20 } })
+    const [ini, fim] = intervaloMes(2026, 10) // novembro: 30 dias
+    expect(linhaDe(agendaPorProfissional({ usuarios: equipe, metasSemana: metas, de: ini, ate: fim, agendamentos: [] }), 'Dra. Ana')?.meta).toBe(86) // 20 × 30 ÷ 7
+    expect(linhaDe(agendaPorProfissional({ usuarios: equipe, metasSemana: metas, de: SEG, ate: DOM, agendamentos: [] }), 'Dra. Ana')?.meta).toBe(20)
+  })
+  it('a meta por profissional sai do banco limpa: e-mail em minúsculas; zero, negativo e chave sem @ saem', () => {
+    expect(normalizaMetasSemana({ porProfissional: { 'Ana@Clinica.com': '12', 'bia@clinica.com': 0, 'x@y.com': -2, semarroba: 9 } }).porProfissional).toEqual({ 'ana@clinica.com': 12 })
+    expect(normalizaMetasSemana({ porProfissional: { 'bia@clinica.com': 0 } })).toEqual({ consultasNovas: 0, retornos: 0, comparecimentos: 0 })
+    expect(normalizaMetasSemana({ porProfissional: ['ana@clinica.com'] })).toEqual({ consultasNovas: 0, retornos: 0, comparecimentos: 0 })
   })
 })
 
