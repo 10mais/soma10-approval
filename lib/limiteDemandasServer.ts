@@ -9,9 +9,13 @@ import {
 
 export const CHAVE_CONFIG_LIMITE = 'config:limiteDemandas'
 
+// DESLIGADO (dono, 29/11/2026: "vagas/pescar gerou uma confusão absurda na operação").
+// A regra fica sempre desligada, independente do que estiver gravado: nenhuma tarefa é barrada
+// por falta de vaga, ajuste do cliente volta direto como Em ajuste e as telas de vagas somem
+// (todas dependem de `ligado`). O painel de configuração saiu de Configurações › Operacional.
 export async function getConfigLimite(): Promise<ConfigLimite> {
   const c = await redis.get<Partial<ConfigLimite>>(CHAVE_CONFIG_LIMITE).catch(() => null)
-  return normalizarConfigLimite(c)
+  return { ...normalizarConfigLimite(c), ligado: false }
 }
 
 export async function salvarConfigLimite(c: Partial<ConfigLimite>): Promise<ConfigLimite> {

@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'react'
 import { toast } from '@/lib/toast'
 import { useT } from '@/app/components/Idioma'
-import LimiteDemandasConfig from '@/app/components/LimiteDemandasConfig'
 import { SLA_PADRAO, combinados, type Sla } from '@/lib/planoAcao'
 
 type Op = { slaAprovacaoHoras: number; lixeiraDias: number; saudeDias: number; prioridadePadrao: 'baixa' | 'media' | 'alta'; sla: Sla }
@@ -84,7 +83,6 @@ export default function OperacionalConfig() {
         </details>
       </div>
       <button onClick={salvar} disabled={salvando} style={{ marginTop: 16, padding: '10px 20px', background: 'var(--v2-amber-on)', color: '#17150E', border: 'none', borderRadius: 10, fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>{salvando ? 'Salvando...' : 'Salvar operacional'}</button>
-      <LimiteDemandasConfig />
     </div>
   )
 }

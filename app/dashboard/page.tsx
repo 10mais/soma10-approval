@@ -45,7 +45,6 @@ import { fecharFora } from '@/lib/fecharModal'
 
 const ChatInterno = dynamic(() => import('../components/ChatInterno'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const StudioMes = dynamic(() => import('../components/StudioMes'), { ssr: false, loading: () => <LoadingPlaceholder /> })
-const FilaProducao = dynamic(() => import('../components/FilaProducao'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const SubirEmMassa = dynamic(() => import('../components/SubirEmMassa'), { ssr: false })
 const DashboardHome = dynamic(() => import('../components/DashboardHome'), { ssr: false, loading: () => <LoadingPlaceholder /> })
 const DashboardHomeV2 = dynamic(() => import('../components/DashboardHomeV2'), { ssr: false, loading: () => <LoadingPlaceholder /> })
@@ -390,6 +389,7 @@ function Dashboard() {
       const salva = sessionStorage.getItem('soma10_aba')
       if (salva === 'esteira') return 'studio' // Esteira removida — abre o Studio
       if (salva === 'producao') return 'studio' // aba Produção fundida no Studio
+      if (salva === 'fila') return 'tarefas' // Fila de produção removida (dono, 29/11/2026)
       if (salva) return salva as any
     }
     return 'home'
@@ -2265,7 +2265,7 @@ function Dashboard() {
               )}
               {([
                 { titulo: '', grupo: '', itens: (perfilTelefonia ? [] : [['home', 'Painel'], ['meu-card', tr('dash.meu-perfil')], ...(role === 'admin' ? [['equipe', 'Equipe']] : []), ...(perfilClinica ? [['funcoes', tr('nav.funcoes')]] : []), ['lista-pessoal', 'Personal list']]) as [string, string][] },
-                { titulo: 'Produção', grupo: 'producao', itens: (perfilTelefonia ? [['agentes', 'Agentes de IA'], ['documentos', 'Documentos'], ['mapas', tr('nav.mapas')]] : [['tarefas', 'Tarefas'], ['studio', 'Studio'], ['fila', 'Fila de produção'], ['agenda', 'Agenda'], ['planner', 'Planner'], ['agentes', 'Agentes de IA'], ['documentos', 'Documentos'], ['mapas', tr('nav.mapas')]]) as [string, string][] },
+                { titulo: 'Produção', grupo: 'producao', itens: (perfilTelefonia ? [['agentes', 'Agentes de IA'], ['documentos', 'Documentos'], ['mapas', tr('nav.mapas')]] : [['tarefas', 'Tarefas'], ['studio', 'Studio'], ['agenda', 'Agenda'], ['planner', 'Planner'], ['agentes', 'Agentes de IA'], ['documentos', 'Documentos'], ['mapas', tr('nav.mapas')]]) as [string, string][] },
               ] as { titulo: string; grupo: string; itens: [string, string][] }[]).filter(g => (!g.grupo || podeGrupo(g.grupo)) && g.itens.length > 0 && !g.itens.every(([a]) => ocultas.includes(a))).map((grupo, gi) => (
                 <nav key={gi} style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: gi === 0 ? 0 : 18 }}>
                   {grupo.titulo && !recolhida && <span style={{ display: 'block', fontSize: 10.5, fontWeight: 500, color: 'var(--v2-ink3)', textTransform: 'uppercase', letterSpacing: '0.14em', margin: '0 0 6px', padding: '0 10px' }}>{tituloGrupo(grupo.grupo, grupo.titulo)}</span>}
@@ -3645,11 +3645,6 @@ function Dashboard() {
             setEditandoPostId(pauta.id)
             setAba('novo-post')
           }} />
-        )}
-
-        {/* FILA DE PRODUÇÃO de criativos (dono, 26/10/2026) — grupo Produção, toda a equipe vê */}
-        {aba === 'fila' && role !== 'cliente' && !ehVendas && (
-          <FilaProducao clienteFixo={verComoClienteId || undefined} onAbrirTarefa={abrirTarefaPorId} onAbrirPauta={abrirPautaNoStudio} />
         )}
 
         {/* Agenda (clínicas/serviços) — grupo Produção */}
