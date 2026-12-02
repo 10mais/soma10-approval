@@ -695,20 +695,26 @@ export default function StudioMes({ clientes, clienteFixo, onAbrirComposer, pode
       toast(e?.message || 'Falha ao enviar o anexo da lâmina.', 'erro')
     } finally { setAnexandoLamina(null) }
   }
+  // RASCUNHO NO PROGRAMADOR (dono, 02/12/2026: "subir em rascunho do Estúdio para o Programador...
+  // muitos ajustes de legendas precisam ser feitos, ou revisões do gestor de projetos"). Vale de
+  // Briefing, Copy ou Criativo: a pauta vira rascunho e entra na Fila de programação
+  // (filaProgramacaoDesde, lib/plannerFiltro.estadoNaFila), onde a equipe ajusta a legenda, revisa e
+  // envia ao cliente. A tarefa continua aberta com quem está.
   async function enviarAoPlannerManual(p: Pauta) {
-    const ok = await confirmar('Enviar esta pauta ao Planner como rascunho, sem concluir a tarefa? A copy vai junto; a equipe revisa e envia ao cliente de lá.', { titulo: 'Enviar ao Planner', okLabel: 'Enviar' })
+    const ok = await confirmar('Enviar esta pauta ao Programador de postagens como rascunho? Ela entra na Fila de programação para ajustar a legenda e revisar antes de ir ao cliente. A tarefa continua aberta.', { titulo: 'Enviar ao Programador', okLabel: 'Enviar' })
     if (!ok) return
     setAcaoPauta(p.id)
     try {
-      await fetch('/api/posts', {
+      const r = await fetch('/api/posts', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: p.id, etapa: 'pronto', status: 'rascunho' }),
+        body: JSON.stringify({ id: p.id, etapa: 'pronto', status: 'rascunho', filaProgramacaoDesde: new Date().toISOString() }),
       })
+      if (!r.ok) { toast('Não foi possível enviar ao Programador.', 'erro'); return }
       if (p.tarefaId) fetch('/api/tarefas', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: p.tarefaId, novoComentario: 'Pauta enviada ao Planner manualmente (sem concluir a tarefa).' }),
+        body: JSON.stringify({ id: p.tarefaId, novoComentario: 'Pauta enviada ao Programador como rascunho (Fila de programação), sem concluir a tarefa.' }),
       }).catch(() => {})
-      toast('Pauta no Planner como rascunho.', 'sucesso')
+      toast('Pauta no Programador, na Fila de programação.', 'sucesso')
       carregarPautas(planoSel)
     } catch { toast('Erro de conexão.', 'erro') } finally { setAcaoPauta(null) }
   }
@@ -1861,11 +1867,11 @@ export default function StudioMes({ clientes, clienteFixo, onAbrirComposer, pode
                             Voltar da aprovação
                           </button>
                         )}
-                        {podeEditar && p.etapa === 'criativo' && (
+                        {podeEditar && (p.etapa === 'briefing' || p.etapa === 'copy' || p.etapa === 'criativo') && (
                           <button className="st-btn" onClick={() => enviarAoPlannerManual(p)} disabled={acaoPauta === p.id}
                             title={tr('est.mesmo-destino')}
                             style={{ padding: '10px 14px', background: 'var(--v2-surface)', color: '#7c3aed', border: '1px solid #e6dcf7', borderRadius: 11, fontWeight: 600, fontSize: 11.5, cursor: acaoPauta === p.id ? 'wait' : 'pointer' }}>
-                            Enviar ao Planner (rascunho)
+                            Enviar ao Programador (rascunho)
                           </button>
                         )}
                         {podeEditar && podeEnviarCliente && (p.etapa === 'briefing' || p.etapa === 'copy') && (
