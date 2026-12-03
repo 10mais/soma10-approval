@@ -30,6 +30,8 @@ import {
   paraRascunho, deRascunho, instanteDoItem, TEXTO_FALTA, MAX_LEGENDA,
   type ItemLote, type MidiaLote, type Lote, type AcaoLote, type FormatoLote, type Distribuicao,
 } from '@/lib/subirEmMassa'
+import { pecasDoEstudioNoDia } from '@/lib/avisosNovoPost'
+import { diaDoInstante } from '@/lib/datas'
 
 type Cliente = { id: string; nome: string; instagram?: string; logo?: string; contas?: ContaPublica[] }
 type Props = {
@@ -37,6 +39,7 @@ type Props = {
   clienteFixo?: string                     // "ver como cliente" / hub do cliente: sem trocar de cliente
   onFechar: () => void
   onConcluido?: (posts: any[]) => void     // posts criados, para a lista do Programador
+  postsExistentes?: any[]                  // P5/D4: para avisar da peça do Estúdio no mesmo dia
 }
 type Criacao = { estado: 'criando' | 'criado' | 'erro'; erro?: string; postId?: string }
 
@@ -93,7 +96,7 @@ export default function SubirEmMassa(props: Props) {
   )
 }
 
-function Tela({ clientes, clienteFixo, onFechar, onConcluido }: Props) {
+function Tela({ clientes, clienteFixo, onFechar, onConcluido, postsExistentes }: Props) {
   const [clienteId, setClienteId] = useState(clienteFixo || '')
   const [marcos, setMarcos] = useState<MarcoOpcao[]>([])
   const [carregandoMarcos, setCarregandoMarcos] = useState(false)
@@ -297,6 +300,22 @@ function Tela({ clientes, clienteFixo, onFechar, onConcluido }: Props) {
 
   async function criarTodos() {
     if (bloqueio || criando) return
+    // P5/D4 (03/12): a peça do Estúdio chega sozinha ao Programador quando o designer entrega.
+    // Um aviso só para o lote, com os dias em que o cliente já tem peça do Estúdio.
+    if (postsExistentes?.length) {
+      const dias = new Map<string, number>()
+      for (const item of pendentes) {
+        const inst = instanteDoItem(item)
+        const pecas = inst ? pecasDoEstudioNoDia(postsExistentes, clienteId, inst) : []
+        if (pecas.length) dias.set(diaDoInstante(inst), pecas.length)
+      }
+      if (dias.size) {
+        const lista = Array.from(dias.keys()).sort().map(d => d.split('-').reverse().slice(0, 2).join('/')).join(', ')
+        const ok = await confirmar(`Este cliente já tem peça do Estúdio ${dias.size === 1 ? 'no dia' : 'nos dias'} ${lista}. A peça do Estúdio chega ao Programador quando o designer entrega. Confira se estes posts são outro conteúdo antes de criar.`,
+          { titulo: 'Peça do Estúdio nos mesmos dias', okLabel: 'Criar mesmo assim', cancelLabel: 'Voltar ao lote' })
+        if (!ok) return
+      }
+    }
     setCriando(true)
     const loteBase = { clienteId, clienteNome: cliente?.nome, marcoId: lote.marcoId, subetapaId: lote.subetapaId, redes: lote.redes, contaIds: multiPerfil ? lote.contaIds : [] }
     const alvos = [...pendentes]

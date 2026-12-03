@@ -11,6 +11,7 @@ import { abasDoComercial, comercialVoltaAoCrm } from '@/lib/abasComercial'
 import { podeLerProntuario } from '@/lib/prontuario'
 import { MODULOS, MODULOS_PAGOS, totalMensalModulos } from '@/lib/modulos'
 import { apareceNoPlanner, ordenarPorPostagem, estadoNaFila } from '@/lib/plannerFiltro'
+import { pecasDoEstudioNoDia, textoAvisoPecaEstudio, rascunhoParaContinuar, trechoLegenda, type RascunhoRecente } from '@/lib/avisosNovoPost'
 import FilaProgramacao from '@/app/components/FilaProgramacao'
 // Nome de cada área vem do dicionário (lib/i18n), no idioma de quem está usando.
 import { TEXTOS, t as traduz } from '@/lib/i18n'
@@ -533,6 +534,15 @@ function Dashboard() {
   const [clientesAberto, setClientesAberto] = useState(false)
   const [composerPrefill, setComposerPrefill] = useState<any>(null)
   const [composerKey, setComposerKey] = useState(0)
+  // P5/D6 (03/12): "Voltar" no Novo post guarda rascunho sozinho; ao abrir de novo, oferecemos
+  // continuar esse rascunho em vez de a equipe refazer o post e ficar com os dois.
+  const [rascunhoRecente, setRascunhoRecente] = useState<RascunhoRecente | null>(() => {
+    try { return JSON.parse(sessionStorage.getItem('soma10_rascunhoRecente') || 'null') } catch { return null }
+  })
+  function guardarRascunhoRecente(r: RascunhoRecente | null) {
+    setRascunhoRecente(r)
+    try { if (r) sessionStorage.setItem('soma10_rascunhoRecente', JSON.stringify(r)); else sessionStorage.removeItem('soma10_rascunhoRecente') } catch {}
+  }
   const [criandoPost, setCriandoPost] = useState(false)
   const [salvandoRascunho, setSalvandoRascunho] = useState(false)
   const [rascunhoMsg, setRascunhoMsg] = useState('')
@@ -1164,9 +1174,15 @@ function Dashboard() {
   // derrubava a tela inteira em posts.filter.
   function definirPostsDaRede(d: any) { if (Array.isArray(d)) setPosts(d) }
 
-  async function criarPost(valor: any) {
+  async function criarPost(valor: any, opcoes?: { auto?: boolean }): Promise<any> {
     const acao = valor.acao || 'publicar'
-    if (!valor.clienteId) return
+    if (!valor.clienteId) return null
+    // P5/D4 (03/12): a peça do Estúdio chega sozinha ao Programador quando o designer entrega;
+    // subir a mesma arte por aqui deixava o post repetido. Pergunta antes (o editor segue aberto).
+    if (!opcoes?.auto && valor.dataAgendada) {
+      const pecas = pecasDoEstudioNoDia(posts as any[], valor.clienteId, new Date(valor.dataAgendada).toISOString())
+      if (pecas.length && !(await confirmar(textoAvisoPecaEstudio(pecas), { titulo: 'Peça do Estúdio no mesmo dia', okLabel: 'Criar mesmo assim', cancelLabel: 'Voltar ao post' }))) return null
+    }
     setCriandoPost(true)
     setRascunhoMsg(acao === 'publicar' ? tr('dash.publicando-redes') : acao === 'agendar' ? tr('dash.agendando') : acao === 'aprovacao' ? tr('dash.enviando-aprovacao') : tr('dash.salvando-rascunho'))
     // Fecha o compositor e volta ao Planner enquanto processa/carrega
@@ -1198,8 +1214,9 @@ function Dashboard() {
       setComposerKey(k => k + 1)
       setAba('novo-post')
       toast(res?.error ? `Não foi possível criar o post: ${res.error}` : 'Não foi possível criar o post. O que você preencheu voltou para o editor; tente de novo.', 'erro')
-      return
+      return null
     }
+    if (!opcoes?.auto) guardarRascunhoRecente(null)
 
     if (acao === 'publicar') {
       let recusa = ''
@@ -1237,6 +1254,7 @@ function Dashboard() {
     }
     setCriandoPost(false)
     setTimeout(() => setRascunhoMsg(''), 8000)
+    return res.post
   }
 
   function iniciarEdicaoPost(post: Post) {
@@ -1454,7 +1472,7 @@ function Dashboard() {
       return
     }
     if (editandoPostId) salvarEdicaoPost({ ...v, acao: 'salvar' })
-    else criarPost({ ...v, acao: 'rascunho' })
+    else criarPost({ ...v, acao: 'rascunho' }, { auto: true }).then(p => { if (p?.id) guardarRascunhoRecente({ id: p.id, em: Date.now() }) })
   }
 
   async function salvarEdicaoPost(valor: any) {
@@ -2696,7 +2714,7 @@ function Dashboard() {
         )}
 
         {loteAberto && (
-          <SubirEmMassa clientes={clientes as any} clienteFixo={verComoClienteId || undefined} onFechar={() => setLoteAberto(false)}
+          <SubirEmMassa clientes={clientes as any} clienteFixo={verComoClienteId || undefined} onFechar={() => setLoteAberto(false)} postsExistentes={posts as any[]}
             onConcluido={novos => setPosts(ps => [...novos, ...ps.filter(p => !novos.some((n: any) => n.id === p.id))])} />
         )}
 
@@ -2794,13 +2812,14 @@ function Dashboard() {
                   </div>
                 )}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
-                  {filtrados.flatMap(post => {
-                    // Uma postagem agendada para 2 redes vira 2 cards (IG + FB)
-                    const redesDoPost: ('instagram' | 'facebook' | null)[] = ((post as any).redes && (post as any).redes.length) ? (post as any).redes : [null]
+                  {filtrados.map(post => {
+                    // UM card por post (P5/D1, 03/12): o card por rede fazia o post de Instagram +
+                    // Facebook aparecer duas vezes e parecia duplicação. As redes viram selos no card.
+                    const redesDoPost = ((post as any).redes || []).filter((r: any) => r === 'instagram' || r === 'facebook') as ('instagram' | 'facebook')[]
                     const dataMostrar = post.status === 'agendado' ? (post.dataAgendada || post.criadoEm) : (post.atualizadoEm || post.criadoEm)
                     const capa = capaDoPost(post)
-                    return redesDoPost.map(rede => (
-                    <div key={post.id + (rede || '')} onClick={() => setPostPreview(post)} style={{
+                    return (
+                    <div key={post.id} onClick={() => setPostPreview(post)} style={{
                       background: 'var(--v2-surface)', borderRadius: 12, overflow: 'hidden', cursor: 'pointer',
                       border: bibSelecionados.includes(post.id) ? '2px solid #1877f2' : '1px solid var(--v2-surface2)',
                     }}>
@@ -2835,8 +2854,10 @@ function Dashboard() {
                             {post.imagens.length}
                           </span>
                         )}
-                        {rede && (
-                          <span style={{ position: 'absolute', bottom: 6, left: 6 }}><RedeBadge rede={rede} /></span>
+                        {redesDoPost.length > 0 && (
+                          <span style={{ position: 'absolute', bottom: 6, left: 6, display: 'flex', gap: 4, flexWrap: 'wrap', maxWidth: 'calc(100% - 42px)' }}>
+                            {redesDoPost.map(r => <RedeBadge key={r} rede={r} />)}
+                          </span>
                         )}
                       </div>
                       <div style={{ padding: 9 }}>
@@ -2864,7 +2885,7 @@ function Dashboard() {
                         </p>
                       </div>
                     </div>
-                  ))})}
+                  )})}
                 </div>
                 </>
               )
@@ -3678,6 +3699,22 @@ function Dashboard() {
                 {rascunhoMsg}
               </div>
             )}
+
+            {!editandoPostId && !String(composerPrefill?.legenda || '').trim() && !(composerPrefill?.imagens || []).length && (() => {
+              const r: any = rascunhoParaContinuar(posts as any[], rascunhoRecente, Date.now())
+              if (!r || (verComoClienteId && r.clienteId !== verComoClienteId)) return null
+              return (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', background: 'var(--v2-surface1)', border: '1px solid var(--v2-rule2)', borderRadius: 12, padding: '12px 14px', marginBottom: 18, fontSize: 13, color: 'var(--v2-ink2)' }}>
+                  <span style={{ flex: '1 1 260px', minWidth: 0 }}>
+                    Você saiu de um post há pouco e ele ficou guardado como rascunho: <strong style={{ color: 'var(--v2-ink)' }}>{r.clienteNome}</strong>, “{trechoLegenda(r.legenda)}”.
+                  </span>
+                  <button type="button" onClick={() => { guardarRascunhoRecente(null); iniciarEdicaoPost(r) }}
+                    style={{ background: 'var(--v2-amber-on)', color: '#17150E', border: 'none', borderRadius: 9, padding: '8px 14px', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Continuar o rascunho</button>
+                  <button type="button" onClick={() => guardarRascunhoRecente(null)}
+                    style={{ background: 'none', border: '1px solid var(--v2-rule)', borderRadius: 9, padding: '7px 12px', fontSize: 12.5, fontWeight: 700, color: 'var(--v2-ink2)', cursor: 'pointer', fontFamily: 'inherit' }}>Fazer outro post</button>
+                </div>
+              )
+            })()}
 
             <PostComposer
               key={composerKey}
