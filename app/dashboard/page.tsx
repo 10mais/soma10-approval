@@ -1198,12 +1198,14 @@ function Dashboard() {
     }
 
     // insere o novo post localmente; ao publicar, o status muda no servidor -> recarrega só ele
+    // Sem repetir (P1, 03/12): outra ação pode ter recarregado a lista enquanto este post era criado.
     if (res?.post) {
       if (acao === 'publicar') {
         const atual = await fetch(`/api/posts?id=${res.post.id}`).then(r => r.json()).catch(() => null)
-        setPosts(ps => [atual && !atual.error ? atual : res.post, ...ps])
+        const novo = atual && !atual.error ? atual : res.post
+        setPosts(ps => [novo, ...ps.filter(p => p?.id !== novo.id)])
       } else {
-        setPosts(ps => [res.post, ...ps])
+        setPosts(ps => [res.post, ...ps.filter(p => p?.id !== res.post.id)])
       }
     }
     setCriandoPost(false)
@@ -1376,11 +1378,17 @@ function Dashboard() {
   }
 
   // Reaproveitamento (1 vira 3): duplica o post como rascunho em outro formato
+  const reaproveitando = useRef(false)
   async function reaproveitar(post: any, formato: string) {
+    if (reaproveitando.current) return // clique duplo criava duas cópias (P1, 03/12)
+    reaproveitando.current = true
+    try { await reaproveitarAgora(post, formato) } finally { reaproveitando.current = false }
+  }
+  async function reaproveitarAgora(post: any, formato: string) {
     const body = { clienteId: post.clienteId, clienteNome: post.clienteNome, imagens: post.imagens || [], legenda: post.legenda || '', formato, capasVideo: post.capasVideo || {}, redes: post.redes || ['instagram', 'facebook'], rascunhoInterno: true, ...(post.marcoId ? { marcoId: post.marcoId } : {}) }
     const res = await fetch('/api/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => null)
     if (res?.ok) {
-      if (res.post) setPosts(ps => [res.post, ...ps])
+      if (res.post) setPosts(ps => [res.post, ...ps.filter(p => p?.id !== res.post.id)])
       setPostPreview(null)
       toast(tr('dash.copia-criada', { formato }), 'sucesso')
     } else toast(tr('dash.av-falha-reaproveitar'), 'erro')
@@ -2610,7 +2618,7 @@ function Dashboard() {
               <button onClick={() => setLoteAberto(true)} title="Vários posts de uma vez: cada um com a sua legenda, dia, horário e colab" style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: 'var(--v2-surface)', color: 'var(--v2-ink)', border: '1.5px solid var(--v2-rule)', borderRadius: 10, padding: '8px 14px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" /></svg> Subir em massa
               </button>
-              <button onClick={() => setAba('novo-post')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--v2-amber-on)', color: '#17150E', border: 'none', borderRadius: 10, padding: '9px 18px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>
+              <button onClick={() => { if (editandoPostId) { setEditandoPostId(null); setComposerPrefill(null); setComposerKey(k => k + 1) } setAba('novo-post') }} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--v2-amber-on)', color: '#17150E', border: 'none', borderRadius: 10, padding: '9px 18px', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>
                 <span style={{ fontSize: 16, lineHeight: 1 }}>+</span> Novo Post
               </button>
             </div>

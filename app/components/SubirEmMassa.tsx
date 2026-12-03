@@ -119,6 +119,19 @@ function Tela({ clientes, clienteFixo, onFechar, onConcluido }: Props) {
   const loteRef = useRef(lote)
   loteRef.current = lote
   const descartado = useRef(false) // "Cancelar" confirmado: nada é guardado ao sair
+  // Itens já criados nesta tela (P1, 03/12/2026): nunca voltam ao lote guardado no navegador.
+  // Antes o lote inteiro ficava guardado até o fim; fechar a aba no meio da criação e reabrir
+  // recuperava posts que já tinham saído, e agendar de novo os duplicava.
+  const jaCriados = useRef(new Set<string>())
+  const semCriados = (l: Lote): Lote => ({ ...l, itens: l.itens.filter(i => !jaCriados.current.has(i.id)) })
+  const guardar = (l: Lote) => {
+    if (!l.clienteId) return
+    const limpo = semCriados(l)
+    try {
+      if (limpo.itens.length) localStorage.setItem(CHAVE_RASCUNHO(l.clienteId), paraRascunho(limpo))
+      else localStorage.removeItem(CHAVE_RASCUNHO(l.clienteId))
+    } catch { /* sem storage: vale só enquanto a tela está aberta */ }
+  }
 
   const cliente = clientes.find(c => c.id === clienteId)
   const contas = cliente?.contas || []
@@ -129,7 +142,7 @@ function Tela({ clientes, clienteFixo, onFechar, onConcluido }: Props) {
     montado.current = false
     // Saiu no meio da digitação: grava já (o salvamento normal espera 400 ms).
     const l = loteRef.current
-    if (!descartado.current && l.clienteId && l.itens.length) { try { localStorage.setItem(CHAVE_RASCUNHO(l.clienteId), paraRascunho(l)) } catch { /* sem storage */ } }
+    if (!descartado.current && l.clienteId && l.itens.length) guardar(l)
     previas.current.forEach(u => URL.revokeObjectURL(u))
   }, [])
 
@@ -155,12 +168,7 @@ function Tela({ clientes, clienteFixo, onFechar, onConcluido }: Props) {
   // Guarda o lote no navegador a cada mudança (só o que já subiu).
   useEffect(() => {
     if (!lote.clienteId) return
-    const t = setTimeout(() => {
-      try {
-        if (lote.itens.length) localStorage.setItem(CHAVE_RASCUNHO(lote.clienteId), paraRascunho(lote))
-        else localStorage.removeItem(CHAVE_RASCUNHO(lote.clienteId))
-      } catch { /* sem storage: vale só enquanto a tela está aberta */ }
-    }, 400)
+    const t = setTimeout(() => guardar(lote), 400)
     return () => clearTimeout(t)
   }, [lote])
   useEffect(() => { try { localStorage.setItem(CHAVE_ACAO, acao) } catch { /* sem storage */ } }, [acao])
@@ -300,10 +308,14 @@ function Tela({ clientes, clienteFixo, onFechar, onConcluido }: Props) {
         const item = alvos[proximo++]
         setCriacao(c => ({ ...c, [item.id]: { estado: 'criando' } }))
         try {
-          const r = await fetch('/api/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpoDoPost(item, loteBase, acao)) })
+          // chaveIdem = o id do item: o mesmo item enviado de novo (rede caiu depois de gravar,
+          // lote recuperado) devolve o post que já existe (lib/idemPost).
+          const r = await fetch('/api/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...corpoDoPost(item, loteBase, acao), chaveIdem: `lote-${item.id}` }) })
           const d = await r.json().catch(() => ({}))
           if (!r.ok || !d?.post) throw new Error(d?.error === 'sem permissao' ? 'sem permissão para criar posts' : d?.error || 'a rota não respondeu')
           criados.push({ itemId: item.id, post: d.post })
+          jaCriados.current.add(item.id)
+          guardar(loteRef.current) // sai do lote guardado na hora, sem esperar o fim
           setCriacao(c => ({ ...c, [item.id]: { estado: 'criado', postId: d.post.id } }))
         } catch (e: any) {
           setCriacao(c => ({ ...c, [item.id]: { estado: 'erro', erro: e?.message || 'falhou' } }))

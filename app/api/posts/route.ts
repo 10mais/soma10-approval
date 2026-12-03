@@ -11,6 +11,7 @@ import { clientesAtivosIds } from '@/lib/cache'
 import { configYouTubeDoCorpo } from '@/lib/youtubePost'
 import { patchDoReenvio } from '@/lib/rodadaAjuste'
 import { limparColaboradores } from '@/lib/colab'
+import { chaveIdemDoPost, nasceComTarefa } from '@/lib/idemPost'
 
 function gerarCodigo() {
   return Math.floor(100000 + Math.random() * 900000).toString()
@@ -168,6 +169,23 @@ export async function POST(req: NextRequest) {
     ...(sugestaoLegenda ? { sugestaoLegenda } : {}),
   }
 
+  // UM ENVIO = UM POST (lib/idemPost, 03/12/2026): o mesmo envio chegando de novo (rede caiu depois
+  // de gravar, clique duplo, lote recuperado no navegador) devolve o post que já existe.
+  const idem = chaveIdemDoPost(corpo)
+  if (idem) {
+    const ganhou = await redis.set(idem.chave, post.id, { nx: true, ex: idem.ttl })
+    if (!ganhou) {
+      const idExistente = await redis.get<string>(idem.chave)
+      for (let i = 0; i < 4 && idExistente; i++) {
+        const existente = await redis.get<Post>(`post:${idExistente}`)
+        if (existente && !(existente as any).excluidoEm) return NextResponse.json({ ok: true, post: existente, repetido: true, link: `${process.env.APPROVAL_BASE_URL}/aprovar/${existente.id}` })
+        if (existente) break // foi para a lixeira: cria de novo
+        await new Promise(r => setTimeout(r, 300)) // o primeiro envio ainda está gravando
+      }
+      await redis.set(idem.chave, post.id, { ex: idem.ttl })
+    }
+  }
+
   await redis.set(`post:${post.id}`, post)
   await redis.sadd('posts', post.id)
   // Índice por cliente (otimização de leitura do portal/cliente)
@@ -177,7 +195,10 @@ export async function POST(req: NextRequest) {
   // Índice de pautas por plano (esteira)
   if (planoId) await redis.sadd(`plano:${planoId}:pautas`, post.id)
   // PAUTA NASCE COM A TAREFA (dono, 13/11/2026): "cada pauta criada, automaticamente vira tarefa".
-  if (post.etapa && post.etapa !== 'pronto') {
+  // Só pauta de produção do Estúdio (lib/idemPost.nasceComTarefa, 03/12): o "Enviar para aprovação"
+  // do Programador e do Subir em massa manda etapa aprovacao_criativo e criava, por engano, uma
+  // tarefa de "escrever a copy" de uma peça que já está pronta.
+  if (nasceComTarefa(post)) {
     try { const { nascerTarefaDaPauta } = await import('@/lib/tarefasDaPauta'); const tid = await nascerTarefaDaPauta(post.id, session.user?.name || ''); if (tid) post.tarefaId = tid } catch { /* segue */ }
   }
 
