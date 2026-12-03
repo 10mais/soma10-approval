@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { redis, Post, Cliente } from '@/lib/redis'
-import { processarPublicacao } from '@/lib/publicar'
+import { processarPublicacao, liberarPublicacoesPresas, TEXTO_PUBLICACAO_INTERROMPIDA } from '@/lib/publicar'
 import { notificarEquipe } from '@/lib/notificacoes'
 import { capturarErro } from '@/lib/erros'
 
@@ -50,6 +50,15 @@ async function publicarAgendados(): Promise<NextResponse> {
   // Mantém os tokens do Instagram sempre válidos (renova no máx. 1x/dia)
   await renovarTokensInstagram(agora)
 
+  // PUBLICAÇÕES PRESAS (P2, 03/12/2026): a função que publicava morreu no limite de 300 s e o post
+  // ficou "Publicando" para sempre, sem botão de tentar de novo. Volta como falha e avisa a equipe.
+  try {
+    for (const id of await liberarPublicacoesPresas()) {
+      const p = await redis.get<Post>(`post:${id}`)
+      await notificarEquipe('post_falha_publicacao', `Publicação interrompida — ${p?.clienteNome || 'Cliente'}`, TEXTO_PUBLICACAO_INTERROMPIDA, id)
+    }
+  } catch (e) { await capturarErro('cron/publicar:presas', e) }
+
   // Lê apenas o índice de agendados (barato — permite rodar a cada 1 min sem estourar o Redis)
   const ids = await redis.smembers('agendados')
   if (!ids.length) return NextResponse.json({ ok: true, verificados: 0, publicados: 0, falhas: 0 })
@@ -58,6 +67,9 @@ async function publicarAgendados(): Promise<NextResponse> {
 
   let publicados = 0, falhas = 0, verificados = 0
   for (let i = 0; i < posts.length; i++) {
+    // Tempo da função (300 s): Reel no Instagram leva até ~260 s. Passou de 150 s, não começa outro
+    // post; os que faltam continuam em `agendados` e saem no próximo minuto.
+    if (Date.now() - agora > 150_000) break
     const post = posts[i]
     const id = ids[i]
     // Limpa entradas órfãs / que não estão mais agendadas

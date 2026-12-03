@@ -92,6 +92,27 @@ export function statusAoSalvarEdicao(atual: string | undefined, acao: string | u
   return s
 }
 
+/** STATUS DECIDIDO NO SERVIDOR (P2, 03/12/2026). A tela carregava os posts uma vez e mandava o
+ *  status dessa cópia velha ao salvar: o cliente aprovava pelo link, alguém abria o editor e
+ *  fechava (salva sozinho), e o post voltava para "aguardando aprovação", saindo da fila; um
+ *  pedido de ajuste ia para o histórico e as marcações sumiam. Agora a tela diz só a INTENÇÃO e o
+ *  servidor aplica a regra sobre o post gravado:
+ *   - salvar    mantém o estado (statusAoSalvarEdicao)
+ *   - agendar   com data vira agendado (o botão "Agendar" é a decisão da equipe)
+ *   - programar "Programar novamente": aprovado ou com falha volta para a fila; o resto só muda de dia
+ *   - remarcar  arrastar no Calendário: só muda o dia, nunca promove
+ *  Publicado ou publicando nunca muda por aqui. Enviar para aprovação continua explícito. */
+export type IntencaoStatus = 'salvar' | 'agendar' | 'programar' | 'remarcar'
+export const INTENCOES_STATUS: IntencaoStatus[] = ['salvar', 'agendar', 'programar', 'remarcar']
+export function statusPeloServidor(atual: string | undefined, intencao: IntencaoStatus, temData: boolean): string {
+  const s = atual || 'rascunho'
+  if (s === 'publicado' || s === 'publicando') return s
+  if (intencao === 'salvar') return statusAoSalvarEdicao(s, 'salvar', temData)
+  if (intencao === 'agendar') return temData ? 'agendado' : s
+  if (intencao === 'programar') return temData && (s === 'aprovado' || s === 'falha_publicacao') ? 'agendado' : s
+  return s
+}
+
 /** Valor mínimo do <input type="datetime-local"> no fuso de quem usa (toISOString é UTC e,
  *  no Brasil, travava as três horas seguintes). */
 export function minimoDatetimeLocal(agora: Date = new Date()): string {

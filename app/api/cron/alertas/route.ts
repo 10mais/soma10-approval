@@ -31,6 +31,18 @@ async function rodarAlertas(): Promise<NextResponse> {
   const posts = postIds.length > 0 ? ((await redis.mget<(Post | null)[]>(...postIds.map(id => `post:${id}`))).filter(Boolean) as Post[]) : []
   const emAprovacao = posts.filter(p => (p.etapa === 'aprovacao_copy' || p.etapa === 'aprovacao_criativo') && p.aguardandoDesde)
 
+  // ---- 0) PUBLICAÇÕES PRESAS DE ANTES (P2, 03/12/2026): o cron de publicação só confere a lista
+  // nova `publicacoes_em_curso`. Post que ficou "Publicando" antes dela (ou fora dela) entra na
+  // lista aqui, quando está parado há mais de 15 min; o cron de publicação devolve como falha.
+  try {
+    const { CHAVE_EM_CURSO } = await import('@/lib/publicar')
+    for (const p of posts) {
+      if (p.status !== 'publicando') continue
+      const desde = new Date((p as any).publicandoDesde || p.atualizadoEm || 0).getTime()
+      if (agora - desde > 15 * 60 * 1000) await redis.sadd(CHAVE_EM_CURSO, p.id)
+    }
+  } catch (e) { await capturarErro('cron/alertas:publicando', e) }
+
   // cache de clientes para achar o loginEmail
   const clienteCache = new Map<string, Cliente | null>()
   async function getCliente(id?: string): Promise<Cliente | null> {

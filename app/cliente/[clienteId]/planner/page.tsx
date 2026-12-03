@@ -9,7 +9,6 @@ import dynamic from 'next/dynamic'
 import { apareceNoPlanner } from '@/lib/plannerFiltro'
 import { toast, confirmar } from '@/lib/toast'
 import { fecharFora } from '@/lib/fecharModal'
-import { statusAoSalvarEdicao } from '@/lib/composerPendencias'
 import { camposYouTube } from '@/lib/youtubePost'
 import SuspensaoPost from '@/app/components/SuspensaoPost'
 import { useArea } from '@/app/components/Idioma'
@@ -166,7 +165,10 @@ export default function PlannerPage() {
       ...camposYouTube(valor),
     }
     // Salvar NÃO desagenda (dono, 17/09): agendado com data nova continua agendado.
-    if (acao === 'agendar' || acao === 'salvar' || acao === 'aprovacao') updates.status = statusAoSalvarEdicao(editPost.status, acao, !!dataISO)
+    // O status sai da regra rodando no servidor sobre o post gravado (P2, 03/12): a cópia desta
+    // tela pode estar velha. Enviar para aprovação continua explícito.
+    if (acao === 'aprovacao') updates.status = 'aguardando_aprovacao'
+    else if (acao === 'agendar' || acao === 'salvar') updates.statusPorAcao = acao
     if (acao === 'aprovacao') updates.etapa = 'aprovacao_criativo' // etapa faz aparecer nas Aprovações do portal (que filtram por etapa)
     const res = await fetch('/api/posts', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updates) }).then(r => r.json()).catch(() => null)
     if (acao === 'aprovacao') { toast('Reenviado para aprovação!', 'sucesso'); setEnviando(false); setEditPost(null); carregar(); return }

@@ -16,7 +16,6 @@ import FilaProgramacao from '@/app/components/FilaProgramacao'
 import { TEXTOS, t as traduz } from '@/lib/i18n'
 import { useArea, useT, useIdioma } from '@/app/components/Idioma'
 import { localeDe } from '@/lib/i18n'
-import { statusAoSalvarEdicao } from '@/lib/composerPendencias'
 import { camposYouTube } from '@/lib/youtubePost'
 import SuspensaoPost from '@/app/components/SuspensaoPost'
 import TextoChegando from '@/app/components/TextoChegando'
@@ -95,9 +94,11 @@ const TarefaModalNotif = dynamic(() => import('../components/GestaoTarefas').the
 
 // Acompanha o status da publicacao pelo proprio post (resiliente a requisicoes longas:
 // Reels demoram e a conexao do navegador pode cair antes do servidor terminar).
-async function acompanharPublicacao(id: string): Promise<{ ok: boolean; error?: string; chaveErro?: string }> {
+async function acompanharPublicacao(id: string, recusa?: () => string): Promise<{ ok: boolean; error?: string; chaveErro?: string }> {
   for (let i = 0; i < 75; i++) { // ~5 min (75 x 4s)
     await new Promise(r => setTimeout(r, 4000))
+    const recusado = recusa?.() // /api/publicar já respondeu que não vai publicar (suspenso, sem permissão...)
+    if (recusado) return { ok: false, error: recusado }
     const p = await fetch(`/api/posts?id=${id}`).then(r => r.json()).catch(() => null)
     if (p?.status === 'publicado') return { ok: true }
     if (p?.status === 'falha_publicacao') return { ok: false, error: p.erroPublicacao || 'falha na publicação' }
@@ -1176,11 +1177,12 @@ function Dashboard() {
     }).then(r => r.json())
 
     if (acao === 'publicar') {
+      let recusa = ''
       fetch('/api/publicar', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: res.post.id }),
-      }).catch(() => {})
-      const pub = await acompanharPublicacao(res.post.id)
+      }).then(async x => { if (!x.ok && x.status < 500) { const j = await x.json().catch(() => null); if (!j?.emAndamento) recusa = j?.error || 'não foi possível publicar' } }).catch(() => {})
+      const pub = await acompanharPublicacao(res.post.id, () => recusa)
       setRascunhoMsg(pub.ok ? tr('dash.publicado-sucesso') : tr('dash.falha-publicar-erro', { erro: pub.chaveErro ? tr(pub.chaveErro) : pub.error || '' }))
     } else if (acao === 'agendar') {
       setRascunhoMsg(tr('dash.post-agendado-para', { quando: new Date(valor.dataAgendada).toLocaleString(localeDe(idioma), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }))
@@ -1266,14 +1268,17 @@ function Dashboard() {
     // punha post 'aguardando_aprovacao'/'reprovado'/'corrigir'/'rascunho' na fila
     // do cron, que publicava sem o cliente aprovar. Mantém o status: agendado segue
     // agendado (remarcado); o resto só muda de dia.
-    const status = post.status
-    setPosts(ps => ps.map(p => p && p.id === post.id ? { ...p, dataAgendada: novaISO, status } : p))
+    // O status quem decide é o servidor, sobre o post gravado (P2, 03/12): a cópia da tela pode
+    // estar velha (o cliente aprovou depois que a lista carregou).
+    setPosts(ps => ps.map(p => p && p.id === post.id ? { ...p, dataAgendada: novaISO } : p))
     const res = await fetch('/api/posts', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: post.id, dataAgendada: novaISO, status }),
-    })
-    // sucesso: estado já está otimista. Falha: ressincroniza só este post.
-    if (!res.ok) fetch(`/api/posts?id=${post.id}`).then(r => r.json()).then(p => p && !p.error && setPosts(ps => ps.map(x => x && x.id === post.id ? p : x))).catch(() => {})
+      body: JSON.stringify({ id: post.id, dataAgendada: novaISO, statusPorAcao: 'remarcar' }),
+    }).catch(() => null)
+    const j = res && res.ok ? await res.json().catch(() => null) : null
+    if (j?.post) setPosts(ps => ps.map(x => x && x.id === post.id ? j.post : x))
+    // Falha: ressincroniza só este post.
+    else fetch(`/api/posts?id=${post.id}`).then(r => r.json()).then(p => p && !p.error && setPosts(ps => ps.map(x => x && x.id === post.id ? p : x))).catch(() => {})
   }
 
   // "Programar novamente" — remarca data/hora de uma peça sem passar pelo editor.
@@ -1285,7 +1290,7 @@ function Dashboard() {
     const d = new Date(valorLocal)
     if (!valorLocal || isNaN(d.getTime())) { toast(tr('dash.av-data-invalida'), 'erro'); return }
     const novaISO = d.toISOString()
-    const status = post.status === 'aprovado' ? 'agendado' : post.status
+    const status = post.status === 'aprovado' || post.status === 'falha_publicacao' ? 'agendado' : post.status
     if (d.getTime() < Date.now() && status === 'agendado') {
       if (!(await confirmar(tr('dash.dlg-data-passada'), { titulo: tr('dash.tit-data-passado'), okLabel: tr('dash.ok-programar-assim') }))) return
     }
@@ -1295,9 +1300,10 @@ function Dashboard() {
     setPostPreview(x => x && x.id === post.id ? { ...x, dataAgendada: novaISO, status } as any : x)
     const res = await fetch('/api/posts', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: post.id, dataAgendada: novaISO, status }),
+      body: JSON.stringify({ id: post.id, dataAgendada: novaISO, statusPorAcao: 'programar' }),
     }).catch(() => null)
     setSalvandoReprog(false)
+    const salvo = res && res.ok ? (await res.json().catch(() => null))?.post : null
     if (!res || !res.ok) {
       // Desfaz o otimismo: melhor a data velha na tela do que uma mentira.
       setPosts(ps => ps.map(x => x && x.id === post.id ? { ...x, dataAgendada: antes, status: post.status } as any : x))
@@ -1306,7 +1312,9 @@ function Dashboard() {
       return
     }
     setReprogramandoId(null)
-    toast(status === 'agendado'
+    // O que vale é o status que o servidor gravou (P2): a tela podia estar desatualizada.
+    if (salvo) { setPosts(ps => ps.map(x => x && x.id === post.id ? salvo : x)); setPostPreview(x => x && x.id === post.id ? salvo : x) }
+    toast((salvo?.status || status) === 'agendado'
       ? tr('dash.programado-para', { quando: d.toLocaleString(localeDe(idioma)) })
       : tr('dash.data-remarcada', { quando: d.toLocaleString(localeDe(idioma)) }), 'sucesso')
   }
@@ -1418,38 +1426,56 @@ function Dashboard() {
 
   async function salvarEdicaoPost(valor: any) {
     if (!editandoPostId) return
+    const idEditado = editandoPostId
     setCriandoPost(true)
     const cliente = clientes.find(c => c.id === valor.clienteId)
-    const postAtual = posts.find(p => p?.id === editandoPostId)
-    // "Enviar para aprovação" tem prioridade: volta o post para o cliente aprovar.
-    // Senão: data futura = agendado; sem data = rascunho. Publicados mantêm o status.
+    // "Enviar para aprovação" é a única mudança de status decidida aqui (é explícita). O resto
+    // manda só a INTENÇÃO e o servidor aplica a regra sobre o post gravado (P2, 03/12;
+    // lib/composerPendencias.statusPeloServidor): a lista da tela pode estar velha.
+    // "Publicar agora" num post que já existe: salva mantendo o estado e publica em seguida
+    // (antes virava rascunho e nada ia ao ar).
     const paraAprovacao = valor.acao === 'aprovacao'
-    let status = postAtual?.status
-    if (paraAprovacao) {
-      status = 'aguardando_aprovacao'
-    } else if (valor.acao === 'salvar') {
-      // "Salvar alterações" mantém o estado do post (lib/composerPendencias): agendado com data
-      // nova segue agendado. Ele libera sem a etapa, então não pode AGENDAR um rascunho sozinho.
-      status = statusAoSalvarEdicao(postAtual?.status, 'salvar', !!valor.dataAgendada) as any
-    } else if (postAtual?.status !== 'publicado') {
-      status = valor.dataAgendada ? 'agendado' : 'rascunho'
-    }
+    const publicarAgora = valor.acao === 'publicar'
     const dataISO = valor.dataAgendada ? new Date(valor.dataAgendada).toISOString() : ''
-    const body: any = { id: editandoPostId, ...valor, dataAgendada: dataISO, clienteNome: cliente?.nome, status }
-    // Ao reenviar para aprovação, marca a etapa: as Aprovações do portal filtram por etapa
-    // e o link público filtra por status — assim o material reaparece para o cliente.
-    if (paraAprovacao) body.etapa = 'aprovacao_criativo'
+    const { acao: _acao, ...campos } = valor
+    const body: any = { id: idEditado, ...campos, dataAgendada: dataISO, clienteNome: cliente?.nome }
+    if (paraAprovacao) {
+      body.status = 'aguardando_aprovacao'
+      // Ao reenviar para aprovação, marca a etapa: as Aprovações do portal filtram por etapa
+      // e o link público filtra por status — assim o material reaparece para o cliente.
+      body.etapa = 'aprovacao_criativo'
+    } else body.statusPorAcao = valor.acao === 'agendar' ? 'agendar' : 'salvar'
     const r = await fetch('/api/posts', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }).then(x => x.json()).catch(() => null)
+    }).then(async x => (x.ok ? x.json() : null)).catch(() => null)
     setCriandoPost(false)
+    if (!r?.post) {
+      // Falhou: o editor continua aberto com o que foi digitado (antes fechava e perdia tudo).
+      toast('Não foi possível salvar. O que você editou continua aqui; tente de novo.', 'erro')
+      return
+    }
     setEditandoPostId(null)
     setComposerPrefill(null)
     setComposerKey(k => k + 1)
     setAba(abaAntesComposer.current) // volta pra onde o editor foi aberto
-    if (r?.post) setPosts(ps => ps.map(p => p && p.id === r.post.id ? r.post : p))
+    setPosts(ps => ps.map(p => p && p.id === r.post.id ? r.post : p))
+    if (publicarAgora) {
+      setCriandoPost(true)
+      setRascunhoMsg(tr('dash.publicando-redes'))
+      let recusa = ''
+      fetch('/api/publicar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: idEditado }) })
+        .then(async x => { if (!x.ok && x.status < 500) { const j = await x.json().catch(() => null); if (!j?.emAndamento) recusa = j?.error || 'não foi possível publicar' } })
+        .catch(() => {})
+      const pub = await acompanharPublicacao(idEditado, () => recusa)
+      setRascunhoMsg(pub.ok ? tr('dash.publicado-sucesso') : tr('dash.falha-publicar-erro', { erro: pub.chaveErro ? tr(pub.chaveErro) : pub.error || '' }))
+      const atual = await fetch(`/api/posts?id=${idEditado}`).then(x => x.json()).catch(() => null)
+      if (atual && !atual.error) setPosts(ps => ps.map(p => p && p.id === idEditado ? atual : p))
+      setCriandoPost(false)
+      setTimeout(() => setRascunhoMsg(''), 8000)
+      return
+    }
     // Enviado para aprovação: pega o link ÚNICO do cliente e abre o modal para compartilhar.
     if (paraAprovacao && cliente) {
       const tk = await fetch('/api/aprovacao-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clienteId: valor.clienteId }) }).then(x => x.json()).catch(() => null)

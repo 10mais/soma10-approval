@@ -12,6 +12,7 @@ import { configYouTubeDoCorpo } from '@/lib/youtubePost'
 import { patchDoReenvio } from '@/lib/rodadaAjuste'
 import { limparColaboradores } from '@/lib/colab'
 import { chaveIdemDoPost, nasceComTarefa } from '@/lib/idemPost'
+import { statusPeloServidor, INTENCOES_STATUS } from '@/lib/composerPendencias'
 
 function gerarCodigo() {
   return Math.floor(100000 + Math.random() * 900000).toString()
@@ -234,6 +235,16 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ ok: true, post: restaurado })
   }
 
+  // STATUS PELA INTENÇÃO (lib/composerPendencias.statusPeloServidor, P2 03/12): a tela manda o que
+  // quer fazer e a regra roda sobre o post GRAVADO, nunca sobre a cópia velha da tela.
+  if ('statusPorAcao' in updates) {
+    const intencao = updates.statusPorAcao
+    delete updates.statusPorAcao
+    if ((INTENCOES_STATUS as string[]).includes(intencao)) {
+      const temData = 'dataAgendada' in updates ? !!updates.dataAgendada : !!post.dataAgendada
+      updates.status = statusPeloServidor(post.status, intencao, temData)
+    } else delete updates.status
+  }
   // Colab na edição passa pela mesma limpeza da criação (lib/colab): @ válido, até 3.
   if ('colaboradores' in updates) updates.colaboradores = limparColaboradores(updates.colaboradores)
   // Campos do YouTube passam pelo saneador (valor inválido/vazio = volta ao padrão).

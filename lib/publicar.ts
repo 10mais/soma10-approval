@@ -393,11 +393,39 @@ export async function processarPublicacao(post: Post, cliente?: any): Promise<Re
     return { ok: false, emAndamento: true, campos: {}, redesOk: redesCruas.join(' e '), motivo: 'Publicação já em andamento para este post.' }
   }
   try {
-    await redis.set(`post:${post.id}`, { ...post, status: 'publicando', atualizadoEm: new Date().toISOString() })
+    const agora = new Date().toISOString()
+    await redis.set(`post:${post.id}`, { ...post, status: 'publicando', publicandoDesde: agora, atualizadoEm: agora })
+    // Lista das publicações em curso (P2, 03/12): se a função morrer no limite de 300 s, o
+    // `finally` não roda e o post ficava "Publicando" para sempre. O cron confere esta lista.
+    await redis.sadd(CHAVE_EM_CURSO, post.id).catch(() => {})
     return await processarPublicacaoInterno(post, cliente)
   } finally {
     await redis.del(lockKey).catch(() => {})
+    await redis.srem(CHAVE_EM_CURSO, post.id).catch(() => {})
   }
+}
+
+export const CHAVE_EM_CURSO = 'publicacoes_em_curso'
+export const TEXTO_PUBLICACAO_INTERROMPIDA = 'A publicação foi interrompida no meio (tempo esgotado). Confira no Instagram/Facebook se saiu antes de tentar de novo: as redes que já tinham dado certo não são repetidas.'
+
+/** Ficou "Publicando" sem trava viva (a função morreu): volta como falha para alguém agir. */
+export function publicacaoInterrompida(post: { status?: string } | null | undefined, travaViva: boolean): boolean {
+  return !!post && post.status === 'publicando' && !travaViva
+}
+
+/** Cron: devolve como falha o que ficou preso em "Publicando". Devolve os ids liberados. */
+export async function liberarPublicacoesPresas(): Promise<string[]> {
+  const ids = await redis.smembers(CHAVE_EM_CURSO).catch(() => [] as string[])
+  const liberados: string[] = []
+  for (const id of ids) {
+    const [post, trava] = await Promise.all([redis.get<Post>(`post:${id}`), redis.exists(`publicando:${id}`)])
+    if (!post || post.status !== 'publicando') { await redis.srem(CHAVE_EM_CURSO, id); continue }
+    if (!publicacaoInterrompida(post, trava > 0)) continue
+    await redis.set(`post:${id}`, { ...post, status: 'falha_publicacao', erroPublicacao: TEXTO_PUBLICACAO_INTERROMPIDA, atualizadoEm: new Date().toISOString() })
+    await redis.srem(CHAVE_EM_CURSO, id)
+    liberados.push(id)
+  }
+  return liberados
 }
 
 // Publica nas redes selecionadas do post, faz a limpeza e devolve os campos a salvar.
