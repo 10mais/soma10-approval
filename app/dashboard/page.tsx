@@ -505,6 +505,14 @@ function Dashboard() {
   const [bibStatus, setBibStatus] = useState(() => (typeof window !== 'undefined' && sessionStorage.getItem('soma10_bibStatus')) || '')
   useEffect(() => { if (typeof window !== 'undefined') sessionStorage.setItem('soma10_plannerView', plannerView) }, [plannerView])
   useEffect(() => { if (typeof window !== 'undefined') sessionStorage.setItem('soma10_bibCliente', bibCliente) }, [bibCliente])
+  // Filtro de cliente guarda o ID (P4, 03/12): pelo nome, renomear o cliente escondia os posts
+  // antigos. Valor antigo (nome) guardado na sessão vira o ID quando a lista de clientes chega.
+  useEffect(() => {
+    if (!bibCliente || !clientes.length || clientes.some(c => c.id === bibCliente)) return
+    const porNome = clientes.find(c => c.nome === bibCliente)
+    if (porNome) setBibCliente(porNome.id)
+  }, [bibCliente, clientes])
+  const doClienteFiltrado = (p: any) => !!p && (p.clienteId === bibCliente || (!p.clienteId && p.clienteNome === bibCliente))
   useEffect(() => { if (typeof window !== 'undefined') sessionStorage.setItem('soma10_bibStatus', bibStatus) }, [bibStatus])
   const [bibSelecionados, setBibSelecionados] = useState<string[]>([])
   const [avisoFalhaOculto, setAvisoFalhaOculto] = useState(false)
@@ -731,7 +739,7 @@ function Dashboard() {
     ]
     // Vendas nao acessa a operacao: nao carrega posts da equipe
     if (role !== 'vendas') {
-      fetches.push(fetch('/api/posts').then(r => r.json()).then(setPosts))
+      fetches.push(fetch('/api/posts').then(r => r.json()).then(definirPostsDaRede))
     }
     if (role === 'admin' || role === 'gerente') {
       fetches.push(fetch('/api/usuarios').then(r => r.json()).then(setUsuarios).catch(() => {}))
@@ -1152,6 +1160,10 @@ function Dashboard() {
     setGerandoRelatorio(false)
   }
 
+  // Resposta da rede só vira a lista se for uma lista (P4): sessão expirada devolve {error} e
+  // derrubava a tela inteira em posts.filter.
+  function definirPostsDaRede(d: any) { if (Array.isArray(d)) setPosts(d) }
+
   async function criarPost(valor: any) {
     const acao = valor.acao || 'publicar'
     if (!valor.clienteId) return
@@ -1410,7 +1422,11 @@ function Dashboard() {
     try { await reaproveitarAgora(post, formato) } finally { reaproveitando.current = false }
   }
   async function reaproveitarAgora(post: any, formato: string) {
-    const body = { clienteId: post.clienteId, clienteNome: post.clienteNome, imagens: post.imagens || [], legenda: post.legenda || '', formato, capasVideo: post.capasVideo || {}, redes: post.redes || ['instagram', 'facebook'], rascunhoInterno: true, ...(post.marcoId ? { marcoId: post.marcoId } : {}) }
+    // Publicado: a mídia foi apagada do armazenamento depois de ir ao ar (lib/publicar), e copiar
+    // os links criava um rascunho que falharia ao publicar. Vai só o texto; a mídia sobe de novo.
+    const semMidia = !!post.midiaRemovida
+    if (semMidia) toast('A mídia deste post foi apagada depois da publicação. A cópia leva a legenda; suba a mídia de novo nela.', 'info')
+    const body = { clienteId: post.clienteId, clienteNome: post.clienteNome, imagens: semMidia ? [] : post.imagens || [], legenda: post.legenda || '', formato, capasVideo: post.capasVideo || {}, redes: post.redes || ['instagram', 'facebook'], rascunhoInterno: true, ...(post.marcoId ? { marcoId: post.marcoId } : {}) }
     const res = await fetch('/api/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => null)
     if (res?.ok) {
       if (res.post) setPosts(ps => [res.post, ...ps.filter(p => p?.id !== res.post.id)])
@@ -1506,16 +1522,27 @@ function Dashboard() {
   }
 
   // Checklist do ajuste do cliente: marca cada alteração como resolvida.
-  function aplicarPatchPostPreview(id: string, patch: any) {
+  // P4 (03/12): a tela passa a usar o post que o SERVIDOR gravou. No reenvio ele troca a arte pela
+  // versão nova e limpa as marcações; antes a tela seguia com a arte antiga e um salvamento
+  // seguinte gravava a antiga por cima da nova.
+  async function aplicarPatchPostPreview(id: string, patch: any) {
     setPostPreview(pp => (pp && pp.id === id ? { ...pp, ...patch } : pp) as any)
     setPosts(ps => ps.map(p => p && p.id === id ? { ...p, ...patch } as any : p))
-    fetch('/api/posts', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...patch }) }).catch(() => {})
+    const r = await fetch('/api/posts', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...patch }) })
+      .then(x => (x.ok ? x.json() : null)).catch(() => null)
+    if (r?.post) {
+      setPosts(ps => ps.map(p => p && p.id === id ? r.post : p))
+      setPostPreview(pp => (pp && pp.id === id ? r.post : pp) as any)
+    } else toast('Não foi possível salvar a alteração. Atualize a página e tente de novo.', 'erro')
   }
-  function marcarAnotacaoResolvida(post: Post, idx: number, valor: boolean) {
-    const anot = Array.isArray((post as any).anotacoes) ? [...(post as any).anotacoes] : []
+  // Marca UMA marcação sobre a lista atual do servidor: regravar a lista inteira da tela apagava
+  // marcações que o cliente acrescentou depois de a tela carregar.
+  async function marcarAnotacaoResolvida(post: Post, idx: number, valor: boolean) {
+    const fresco = (await buscarPostFresco(post.id)) || post
+    const anot = Array.isArray((fresco as any).anotacoes) ? [...(fresco as any).anotacoes] : []
     if (!anot[idx]) return
     anot[idx] = { ...anot[idx], resolvido: valor }
-    aplicarPatchPostPreview(post.id, { anotacoes: anot })
+    await aplicarPatchPostPreview(post.id, { anotacoes: anot })
   }
 
   // Reenvia um post corrigido para aprovação do cliente (libera após tudo resolvido).
@@ -1536,7 +1563,7 @@ function Dashboard() {
     setPosts(ps => ps.filter(p => p!.id !== post.id))
     const res = await fetch(`/api/posts?id=${post.id}`, { method: 'DELETE' })
     if (!res.ok) {
-      fetch('/api/posts').then(r => r.json()).then(setPosts)
+      fetch('/api/posts').then(r => r.json()).then(definirPostsDaRede)
       toast(tr('dash.av-falha-excluir-post'), 'erro')
     }
   }
@@ -1571,7 +1598,7 @@ function Dashboard() {
     setPosts(ps => ps.filter(p => p!.id !== id))
     setBibSelecionados(lista => lista.filter(x => x !== id))
     const res = await fetch(`/api/posts?id=${id}`, { method: 'DELETE' })
-    if (!res.ok) { fetch('/api/posts').then(r => r.json()).then(setPosts); toast(tr('dash.av-falha-excluir-post'), 'erro') }
+    if (!res.ok) { fetch('/api/posts').then(r => r.json()).then(definirPostsDaRede); toast(tr('dash.av-falha-excluir-post'), 'erro') }
   }
 
   async function excluirSelecionados() {
@@ -1582,7 +1609,7 @@ function Dashboard() {
     setBibSelecionados([])
     const resultados = await Promise.all(ids.map(id => fetch(`/api/posts?id=${id}`, { method: 'DELETE' })))
     // estado já atualizado de forma otimista; só ressincroniza se algum DELETE falhar
-    if (resultados.some(r => !r.ok)) fetch('/api/posts').then(r => r.json()).then(setPosts)
+    if (resultados.some(r => !r.ok)) fetch('/api/posts').then(r => r.json()).then(definirPostsDaRede)
   }
 
   async function salvarVinculos() {
@@ -2706,10 +2733,10 @@ function Dashboard() {
               <select value={bibCliente} onChange={e => setBibCliente(e.target.value)}
                 style={{ minWidth: 220, padding: '10px 14px', borderRadius: 8, border: '1px solid var(--v2-rule)', fontSize: 13, fontFamily: 'inherit', background: 'var(--v2-surface)' }}>
                 <option value="">{tr('dash.todos-clientes')}</option>
-                {clientes.map(c => <option key={c.id} value={c.nome}>{c.nome}</option>)}
+                {clientes.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
               </select>
             </div>
-            <Calendar posts={(bibCliente ? postsView.filter(p => p.clienteNome === bibCliente) : postsView) as any} onSelectPost={(p: any) => setPostPreview(p)} onAddPost={novoPostNoDia} onMovePost={moverPostData} />
+            <Calendar posts={(bibCliente ? postsView.filter(p => doClienteFiltrado(p)) : postsView) as any} onSelectPost={(p: any) => setPostPreview(p)} onAddPost={novoPostNoDia} onMovePost={moverPostData} />
           </div>
         )}
 
@@ -2725,7 +2752,7 @@ function Dashboard() {
               <select value={bibCliente} onChange={e => setBibCliente(e.target.value)}
                 style={{ flex: 1, minWidth: 160, padding: '10px 14px', borderRadius: 8, border: '1px solid var(--v2-rule)', fontSize: 13, fontFamily: 'inherit' }}>
                 <option value="">{tr('dash.todos-clientes')}</option>
-                {clientes.map(c => <option key={c.id} value={c.nome}>{c.nome}</option>)}
+                {clientes.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
               </select>
               <select value={bibStatus} onChange={e => setBibStatus(e.target.value)}
                 style={{ flex: 1, minWidth: 160, padding: '10px 14px', borderRadius: 8, border: '1px solid var(--v2-rule)', fontSize: 13, fontFamily: 'inherit' }}>
@@ -2746,7 +2773,7 @@ function Dashboard() {
               const filtrados = ordenarPorPostagem(postsView
                 .filter(p =>
                   (!bibBusca || p.legenda?.toLowerCase().includes(bibBusca.toLowerCase())) &&
-                  (!bibCliente || p.clienteNome === bibCliente) &&
+                  (!bibCliente || doClienteFiltrado(p)) &&
                   (!bibStatus || p.status === bibStatus)
                 ) as any[])
               if (filtrados.length === 0) {
@@ -2847,7 +2874,7 @@ function Dashboard() {
 
         {/* Modal de preview do post (vale para a lista e o calendário) */}
         {postPreview && (
-              <div onClick={() => setPostPreview(null)} style={{
+              <div onClick={fecharFora(() => setPostPreview(null), { perguntar: false })} style={{
                 position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex',
                 alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20,
               }}>
@@ -3075,7 +3102,7 @@ function Dashboard() {
                         if (!r?.ok) { toast(r?.error || tr('dash.falha-voltar-material'), 'erro'); return }
                         toast(tr('dash.av-fora-aprovacao'), 'sucesso')
                         setPostPreview(null)
-                        fetch('/api/posts').then(x => x.json()).then(setPosts)
+                        fetch('/api/posts').then(x => x.json()).then(definirPostsDaRede)
                       }} title={tr('dash.tira-aprovacao-cliente-sem-exc')}
                         style={{ width: '100%', marginTop: 12, padding: '10px 0', background: 'var(--v2-surface)', color: 'var(--v2-amber)', border: '1px dashed #fcd34d', borderRadius: 10, fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>
                         Voltar da aprovação (tirar do cliente)
@@ -3752,7 +3779,7 @@ function Dashboard() {
         )}
 
         {aba === 'aprovacoes' && (
-          <AprovacoesCli posts={verComoClienteId ? posts.filter(p => p.clienteId === verComoClienteId) : posts} clientes={clientes} onAtualizado={() => fetch('/api/posts').then(r => r.json()).then(setPosts)} />
+          <AprovacoesCli posts={verComoClienteId ? posts.filter(p => p.clienteId === verComoClienteId) : posts} clientes={clientes} onAtualizado={() => fetch('/api/posts').then(r => r.json()).then(definirPostsDaRede)} />
         )}
 
         {aba === 'inbox' && (

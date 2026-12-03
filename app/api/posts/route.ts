@@ -20,8 +20,11 @@ function gerarCodigo() {
 
 // Janela temporal da visão da equipe (todos os clientes): mantém posts recentes,
 // agendados/futuros ou atualizados nos últimos N dias. Posts antigos só com ?tudo=1.
+// Vale só para o que JÁ FOI PUBLICADO (P4, 03/12/2026): rascunho, agendado ou em aprovação
+// parado há mais de 120 dias é trabalho em aberto da equipe e sumia do Programador.
 const JANELA_DIAS = 120
 function dentroDaJanela(p: Post, cutoff: number): boolean {
+  if (p.status !== 'publicado') return true
   const datas = [p.dataAgendada, p.atualizadoEm, p.criadoEm].filter(Boolean).map(d => new Date(d as string).getTime()).filter(t => !isNaN(t))
   return datas.length === 0 ? true : Math.max(...datas) >= cutoff
 }
@@ -126,6 +129,12 @@ export async function POST(req: NextRequest) {
   }
 
   const corpo = await req.json()
+  // Cliente logado só cria post para o próprio cliente (P4, 03/12): o corpo podia trazer outro.
+  if ((session.user as any).role === 'cliente') {
+    const proprio = (session.user as any).clienteId
+    if (!proprio) return NextResponse.json({ error: 'não autorizado' }, { status: 403 })
+    corpo.clienteId = proprio
+  }
   const { clienteId, clienteNome, marcoId, subetapaId, imagens, legenda, dataAgendada, formato, rascunhoInterno, colaboradores, capasVideo, redes, contaIds, statusInicial, planoId, etapa, briefing, headline, sugestaoImagem, textoImagem, sugestaoLegenda } = corpo
   const redesLimpas: ('instagram' | 'facebook' | 'youtube')[] = Array.isArray(redes)
     ? redes.filter((r: string): r is 'instagram' | 'facebook' | 'youtube' => r === 'instagram' || r === 'facebook' || r === 'youtube')
@@ -217,6 +226,12 @@ export async function PUT(req: NextRequest) {
   const { id, ...updates } = await req.json()
   const post = await redis.get<Post>(`post:${id}`)
   if (!post) return NextResponse.json({ error: 'não encontrado' }, { status: 404 })
+  // Cliente logado só altera post do próprio cliente e não troca o dono do post (P4, 03/12).
+  if ((session.user as any).role === 'cliente') {
+    const proprio = (session.user as any).clienteId
+    if (!proprio || post.clienteId !== proprio) return NextResponse.json({ error: 'não autorizado' }, { status: 403 })
+    delete updates.clienteId
+  }
 
   // Restaurar da lixeira: volta a pauta aos índices. Se o plano sumiu no meio
   // tempo, restaura como pauta AVULSA (sem planoId) em vez de quebrar.

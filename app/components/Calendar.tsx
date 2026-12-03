@@ -27,6 +27,7 @@ export default function Calendar({ posts, onSelectPost, onAddPost, onMovePost }:
   const [refDate, setRefDate] = useState(new Date())
   const [hoverDay, setHoverDay] = useState<number | null>(null)
   const [dragOverDay, setDragOverDay] = useState<number | null>(null)
+  const [diasAbertos, setDiasAbertos] = useState<Set<string>>(new Set())
 
   const year = refDate.getFullYear()
   const month = refDate.getMonth()
@@ -80,6 +81,7 @@ export default function Calendar({ posts, onSelectPost, onAddPost, onMovePost }:
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)' }}>
         {cells.map((day, i) => {
           const dayPosts = day ? postsForDay(day) : []
+          const dayKey = `${refDate.getFullYear()}-${refDate.getMonth()}-${day}`
           return (
             <div key={i}
               onMouseEnter={() => day && setHoverDay(day)}
@@ -117,13 +119,17 @@ export default function Calendar({ posts, onSelectPost, onAddPost, onMovePost }:
                     )}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {dayPosts.slice(0, 3).map(p => (
+                    {(diasAbertos.has(dayKey) ? dayPosts : dayPosts.slice(0, 3)).map(p => (
                       <MiniPost key={p.id} post={p} idioma={idioma}
                         draggable={!!onMovePost} onDragStart={(e) => e.dataTransfer.setData('postId', p.id)}
                         onClick={onSelectPost ? () => onSelectPost(p) : undefined} cursor={onMovePost ? 'grab' : undefined} />
                     ))}
                     {dayPosts.length > 3 && (
-                      <span style={{ fontSize: 10, color: 'var(--v2-ink3)', paddingLeft: 6 }}>+{dayPosts.length - 3} mais</span>
+                      // P4 (03/12): era só texto; os posts além do 3º do dia ficavam inacessíveis.
+                      <button type="button" onClick={e => { e.stopPropagation(); setDiasAbertos(s => { const n = new Set(s); if (n.has(dayKey)) n.delete(dayKey); else n.add(dayKey); return n }) }}
+                        style={{ fontSize: 10.5, color: 'var(--v2-info)', paddingLeft: 6, background: 'none', border: 0, cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', fontWeight: 600 }}>
+                        {diasAbertos.has(dayKey) ? 'Mostrar menos' : `+${dayPosts.length - 3} mais`}
+                      </button>
                     )}
                   </div>
                 </>

@@ -52,7 +52,7 @@ export default function FilaProgramacao({ posts, filtroCliente, onAbrir, onIrSol
   // Ordem da FILA: a postagem mais próxima primeiro (é a mais urgente de revisar); sem data no
   // fim, porque precisa de data antes de ir ao cliente.
   const itens = useMemo(() => (posts
-    .filter(p => !filtroCliente || p.clienteNome === filtroCliente)
+    .filter(p => !filtroCliente || p.clienteId === filtroCliente || (!p.clienteId && p.clienteNome === filtroCliente))
     .map(p => ({ ...p, _estado: estadoNaFila(p as any) }))
     .filter(p => !!p._estado) as (PostFila & { _estado: EstadoNaFila })[])
     .sort((a, b) => (a.dataAgendada ? Date.parse(a.dataAgendada) : Infinity) - (b.dataAgendada ? Date.parse(b.dataAgendada) : Infinity)),
