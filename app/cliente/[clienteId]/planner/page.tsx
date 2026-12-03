@@ -114,6 +114,9 @@ export default function PlannerPage() {
       body: JSON.stringify(body),
     }).then(r => r.json()).catch(() => null)
 
+    // Falhou (P3, 03/12): o editor continua aberto com o que foi preenchido.
+    if (!res?.post) { toast(res?.error ? `Não foi possível criar o post: ${res.error}` : 'Não foi possível criar o post. Tente de novo.', 'erro'); return }
+
     if (acao === 'aprovacao' && res?.post) {
       // Copia o link ÚNICO do cliente (todos os materiais aguardando aprovação)
       const tk = await fetch('/api/aprovacao-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clienteId }) }).then(x => x.json()).catch(() => null)
@@ -171,6 +174,8 @@ export default function PlannerPage() {
     else if (acao === 'agendar' || acao === 'salvar') updates.statusPorAcao = acao
     if (acao === 'aprovacao') updates.etapa = 'aprovacao_criativo' // etapa faz aparecer nas Aprovações do portal (que filtram por etapa)
     const res = await fetch('/api/posts', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updates) }).then(r => r.json()).catch(() => null)
+    // Falhou (P3, 03/12): o editor continua aberto com o que foi editado.
+    if (!res?.post) { toast(res?.error ? `Não foi possível salvar: ${res.error}` : 'Não foi possível salvar. Tente de novo.', 'erro'); setEnviando(false); return }
     if (acao === 'aprovacao') { toast('Reenviado para aprovação!', 'sucesso'); setEnviando(false); setEditPost(null); carregar(); return }
     if (acao === 'publicar' && res?.post?.id) {
       // Minimiza: fecha o modal e publica em segundo plano (com barra de progresso)

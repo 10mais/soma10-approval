@@ -1,4 +1,5 @@
 'use client'
+import { instantePassado } from '@/lib/calendarioPosts'
 import { anexosParaCriativo } from '@/lib/producaoVinculo'
 import { opcoesEtapas, separarValor, juntarValor, opcaoDoValorAtual, type MarcoOpcao } from '@/lib/etapaPlaybook'
 import { pendenciasDoPost, pendenciasDaAcao, frasePendencias, minimoDatetimeLocal } from '@/lib/composerPendencias'
@@ -422,6 +423,12 @@ export default function PostComposer({
         )
         if (!ok) return
       }
+    }
+    // Agendar com horário que já passou publica no minuto seguinte (P3, 03/12): pergunta antes,
+    // com o mesmo texto do "Programar novamente". O "+" do Calendário em hoje vem com 09:00.
+    if (acao === 'agendar' && dataAgendada && instantePassado(dataAgendada)) {
+      const ok = await confirmar('Essa data já passou. Com o material agendado, o robô de publicação vai postar na próxima verificação (até 1 minuto). Confirma?', { titulo: 'Data no passado', okLabel: 'Agendar mesmo assim' })
+      if (!ok) return
     }
     onSubmit({ clienteId, marcoId, subetapaId, legenda: legendaGravada, imagens: midias.map(m => m.url), dataAgendada, formato, colaboradores, capasVideo: montarCapasVideo(), redes, ...configYouTube(), ...(multiPerfil ? { contaIds } : {}), acao })
   }

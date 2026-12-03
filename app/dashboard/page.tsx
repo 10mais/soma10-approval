@@ -1174,7 +1174,20 @@ function Dashboard() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }).then(r => r.json())
+    }).then(r => r.json()).catch(() => null)
+
+    // Falhou (P3, 03/12): antes a tela dizia "agendado" mesmo com erro, ou ficava girando para
+    // sempre no "Publicar". Agora o editor volta com tudo o que foi preenchido.
+    if (!res?.post) {
+      setCriandoPost(false)
+      setRascunhoMsg('')
+      const { acao: _a, ...preenchido } = valor
+      setComposerPrefill(preenchido)
+      setComposerKey(k => k + 1)
+      setAba('novo-post')
+      toast(res?.error ? `Não foi possível criar o post: ${res.error}` : 'Não foi possível criar o post. O que você preencheu voltou para o editor; tente de novo.', 'erro')
+      return
+    }
 
     if (acao === 'publicar') {
       let recusa = ''
@@ -1264,6 +1277,10 @@ function Dashboard() {
       nova.setHours(orig.getHours(), orig.getMinutes(), 0, 0)
     }
     const novaISO = nova.toISOString()
+    // Agendado arrastado para um horário que já passou sai no minuto seguinte (P3): pergunta antes.
+    if (post.status === 'agendado' && nova.getTime() < Date.now()) {
+      if (!(await confirmar(tr('dash.dlg-data-passada'), { titulo: tr('dash.tit-data-passado'), okLabel: tr('dash.ok-programar-assim') }))) return
+    }
     // Arrastar SÓ remarca a data — nunca promove a 'agendado'. Forçar 'agendado'
     // punha post 'aguardando_aprovacao'/'reprovado'/'corrigir'/'rascunho' na fila
     // do cron, que publicava sem o cliente aprovar. Mantém o status: agendado segue

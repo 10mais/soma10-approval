@@ -271,6 +271,12 @@ export async function PUT(req: NextRequest) {
       for (const k of Object.keys(reenvio)) if (reenvio[k] === undefined) delete atualizado[k]
     }
   }
+  // Foi para o cliente ou para a fila de publicação: deixa de ser rascunho interno (P3, 03/12).
+  // O portal do cliente logado esconde `rascunhoInterno`; peça enviada pela Fila de programação,
+  // pelo editor ou pelo reenvio continuava escondida lá (pelo link aparecia).
+  if (atualizado.rascunhoInterno && (['aguardando_aprovacao', 'agendado'].includes(atualizado.status) || String(atualizado.etapa || '').startsWith('aprovacao_'))) {
+    delete atualizado.rascunhoInterno
+  }
   // SLA de aprovação: marca quando entra numa etapa de aprovação; limpa ao sair
   const ETAPAS_APROVACAO = ['aprovacao_copy', 'aprovacao_criativo']
   if ('etapa' in updates && updates.etapa !== post.etapa) {
