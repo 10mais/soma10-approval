@@ -2569,6 +2569,8 @@ export const TEXTOS: Record<string, Entrada> = {
   'aprov.seu-pedido-foi-enviado-agencia': { pt: 'Seu pedido foi enviado para a agência. Enquanto eles trabalham, você pode continuar editando o que pediu.', en: 'Your request was sent to the agency. While they work on it, you can keep editing what you asked for.', es: 'Su pedido fue enviado a la agencia. Mientras trabajan, usted puede seguir editando lo que pidió.' },
   'aprov.solicitar-ajustes': { pt: 'Solicitar ajustes', en: 'Request changes', es: 'Solicitar ajustes' },
   'aprov.toque-num-dia-marcado-ver-post': { pt: 'Toque num dia marcado para ver as postagens.', en: 'Tap a marked day to see the posts.', es: 'Toque un día marcado para ver las publicaciones.' },
+  'aprov.grade-perfil': { pt: 'Grade do perfil', en: 'Profile grid', es: 'Cuadrícula del perfil' },
+  'aprov.grade-sem-stories': { pt: 'Stories ficam de fora da grade do perfil.', en: 'Stories are left out of the profile grid.', es: 'Las historias quedan fuera de la cuadrícula del perfil.' },
   'aprov.tudo-aprovado': { pt: 'Tudo aprovado.', en: 'Everything approved.', es: 'Todo aprobado.' },
   'aprov.voltar': { pt: 'Voltar', en: 'Back', es: 'Volver' },
   'aprov.ver-previa-criativo': { pt: 'Ver prévia do criativo', en: 'See the creative preview', es: 'Ver la vista previa del creativo' },

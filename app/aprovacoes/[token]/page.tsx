@@ -2,6 +2,7 @@
 import { useT, useIdioma } from '@/app/components/Idioma'
 import { useEffect, useState } from 'react'
 import { labelFormato } from '@/lib/formatoPost'
+import { ordenarGrade } from '@/lib/gradePerfil'
 import { createPortal } from 'react-dom'
 import { useParams } from 'next/navigation'
 import CartaoCriativo from '@/app/components/aprovacao/CartaoCriativo'
@@ -141,6 +142,7 @@ function Programacao({ itens }: { itens: ProgItem[] }) {
   const tr = useT()
   const { idioma } = useIdioma()
   const [vista, setVista] = useState<'lista' | 'calendario'>('lista')
+  const [grade, setGrade] = useState(false)
   const [mesBase, setMesBase] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [diaSel, setDiaSel] = useState('')
   // Prévia do criativo: clicar num item abre a mídia (carrossel/vídeo) + legenda.
@@ -225,6 +227,43 @@ function Programacao({ itens }: { itens: ProgItem[] }) {
             </div>
             {diaSel && doDia.length > 0 && <div style={{ marginTop: 8, borderTop: '1px solid var(--v2-rule)' }}>{doDia.map(it => <Linha key={it.id} it={it} />)}</div>}
             {!diaSel && <p style={{ margin: '8px 0 0', fontSize: 10.5, color: 'var(--v2-ink3)', textAlign: 'center' }}>{tr('aprov.toque-num-dia-marcado-ver-post')}</p>}
+            {/* GRADE DO PERFIL: o calendário expande num feed — simulação de como
+                o perfil fica, na ordem real do Instagram (lib/gradePerfil): a mais
+                recente no topo-esquerda, stories de fora. Azulejo 3:4, como o
+                Instagram exibe a grade hoje; clicar abre a MESMA prévia da lista. */}
+            <button onClick={() => setGrade(g => !g)}
+              style={{ width: '100%', marginTop: 10, padding: '7px 10px', border: '1px solid var(--v2-rule)', borderRadius: 9, background: grade ? 'var(--v2-surface2)' : 'transparent', cursor: 'pointer', fontSize: 11.5, fontWeight: 800, color: 'var(--v2-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M3 15h18M9 3v18M15 3v18" /></svg>
+              {tr('aprov.grade-perfil')}
+              <span style={{ fontSize: 9, color: 'var(--v2-ink3)' }}>{grade ? '▲' : '▼'}</span>
+            </button>
+            {grade && (() => {
+              const doGrid = ordenarGrade(itens)
+              const stories = itens.length - doGrid.length
+              return (
+                <div style={{ marginTop: 8 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 2, borderRadius: 8, overflow: 'hidden' }}>
+                    {doGrid.map(it => (
+                      <button key={it.id} onClick={() => { setSlide(0); setPreview(it) }} title={tr('aprov.ver-previa-criativo')}
+                        style={{ position: 'relative', aspectRatio: '3 / 4', border: 'none', padding: 0, cursor: 'pointer', background: 'var(--v2-surface2)', overflow: 'hidden' }}>
+                        {it.capa
+                          ? <img src={it.capa} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                          : <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c9c9ce" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.5-3.5L11 18" /></svg>
+                            </span>}
+                        {(it.imagens || []).filter(Boolean).length > 1 && (
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="#fff" style={{ position: 'absolute', top: 4, right: 4, filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.65))' }}><path d="M19 3H9a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z" /><path d="M5 7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1H9a4 4 0 0 1-4-4V7z" /></svg>
+                        )}
+                        <span style={{ position: 'absolute', left: 3, bottom: 3, background: 'rgba(0,0,0,0.62)', color: '#fff', fontSize: 8.5, fontWeight: 700, borderRadius: 4, padding: '1px 5px', lineHeight: '13px', whiteSpace: 'nowrap' }}>
+                          {fmtDia(it.dataAgendada)} · {fmtHora(it.dataAgendada)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {stories > 0 && <p style={{ margin: '6px 0 0', fontSize: 10, color: 'var(--v2-ink3)', textAlign: 'center' }}>{tr('aprov.grade-sem-stories')}</p>}
+                </div>
+              )
+            })()}
           </div>
         )
       })()}
