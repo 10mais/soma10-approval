@@ -40,7 +40,7 @@ export function RedeIcon({ rede, size = 12 }: { rede: 'instagram' | 'facebook'; 
 
 export const STATUS_COLOR: Record<string, string> = {
   rascunho: 'var(--v2-surface2)',
-  agendado: 'var(--v2-amber-bg)',
+  agendado: 'var(--v2-info-bg)',
   aguardando_aprovacao: 'var(--v2-amber-bg)',
   aprovado: 'var(--v2-ok-bg)',
   corrigir: '#fff3cd',
@@ -51,7 +51,7 @@ export const STATUS_COLOR: Record<string, string> = {
 
 export const STATUS_DOT: Record<string, string> = {
   rascunho: 'var(--v2-ink3)',
-  agendado: 'var(--v2-amber)',
+  agendado: 'var(--v2-info)',
   aguardando_aprovacao: 'var(--v2-amber-on)',
   aprovado: 'var(--v2-ok)',
   corrigir: 'var(--v2-amber)',

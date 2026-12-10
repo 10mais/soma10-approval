@@ -139,7 +139,7 @@ const rotuloStatus = (s: string, tr: (c: string) => string) => (STATUS_ORDEM.inc
 // Cor de fundo (clara) do selo / bolinha
 const STATUS_COLOR: Record<string, string> = {
   rascunho: 'var(--v2-surface2)',
-  agendado: 'var(--v2-amber-bg)',
+  agendado: 'var(--v2-info-bg)',
   aguardando_aprovacao: 'var(--v2-amber-bg)',
   aprovado: 'var(--v2-ok-bg)',
   corrigir: '#fff3cd',
@@ -152,7 +152,7 @@ const STATUS_COLOR: Record<string, string> = {
 // Cor do texto do selo
 const STATUS_TEXT: Record<string, string> = {
   rascunho: 'var(--v2-ink2)',
-  agendado: 'var(--v2-amber)',       // amarelo/âmbar
+  agendado: 'var(--v2-info)',        // azul
   aguardando_aprovacao: 'var(--v2-amber)',
   aprovado: 'var(--v2-ok)',
   corrigir: 'var(--v2-amber)',
