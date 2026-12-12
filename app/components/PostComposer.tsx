@@ -16,6 +16,7 @@ import { useIsMobile } from '@/lib/useIsMobile'
 import { type ContaPublica } from '@/lib/contasSociais'
 import { MAX_COLAB } from '@/lib/colab'
 import { comprimirImagem } from '@/lib/midiaPost'
+import { avisoVideoPesado, duracaoDoVideoLocal } from '@/lib/videoPesado'
 
 type Cliente = { id: string; nome: string; instagram: string; logo?: string; contas?: ContaPublica[]; [k: string]: any }
 type Midia = { url: string; tipo: 'imagem' | 'video'; capa?: string }
@@ -201,6 +202,7 @@ export default function PostComposer({
   const [arrastando, setArrastando] = useState(false)
   const [emEnvio, setEmEnvio] = useState<EmEnvio[]>([])
   const [erroUpload, setErroUpload] = useState('')
+  const [avisoVideo, setAvisoVideo] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
   const cliente = clientes.find(c => c.id === clienteId)
@@ -209,6 +211,7 @@ export default function PostComposer({
 
   async function enviarArquivos(arquivos: FileList | File[]) {
     setErroUpload('')
+    setAvisoVideo('')
     // Ordena pelos numeros das laminas no nome (1, 2, 3... 10) — ordenacao natural,
     // para o carrossel seguir a numeracao dos arquivos independente da ordem de selecao.
     const ordenados = Array.from(arquivos).sort((a, b) => a.name.localeCompare(b.name, 'pt', { numeric: true, sensitivity: 'base' }))
@@ -217,6 +220,11 @@ export default function PostComposer({
       if (original.size > 500 * 1024 * 1024) {
         setErroUpload(`O arquivo "${original.name}" tem ${(original.size / 1024 / 1024).toFixed(0)}MB e excede o limite de 500MB. Reduza o tamanho ou comprima o video antes de enviar.`)
         continue
+      }
+      // Vídeo pesado trava no celular do cliente (caso Eskimó 11/12): avisa e deixa subir.
+      if (original.type.startsWith('video/')) {
+        const aviso = avisoVideoPesado(original.name, original.size, await duracaoDoVideoLocal(original))
+        if (aviso) setAvisoVideo(aviso)
       }
       const arquivo = await comprimirImagem(original)
       const id = uuid()
@@ -797,6 +805,7 @@ export default function PostComposer({
           {erroUpload && (
             <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--v2-hot)' }}>{erroUpload}</p>
           )}
+          {avisoVideo && <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--v2-amber-on)', fontWeight: 600 }}>{avisoVideo}</p>}
 
           {midias.length > 1 && (
             <p style={{ margin: '12px 0 0', fontSize: 11, color: 'var(--v2-ink3)' }}>Arraste as mídias para reordenar o carrossel (a ordem abaixo é a ordem da publicação).</p>
@@ -1109,6 +1118,7 @@ export default function PostComposer({
             <video ref={videoFrameRef} src={`${frameModal.url}${frameModal.url.includes('?') ? '&' : '?'}cors=1`} crossOrigin="anonymous" controls playsInline muted
               style={{ width: '100%', borderRadius: 10, background: 'var(--v2-ink)', maxHeight: '60vh' }} />
             {erroUpload && <p style={{ margin: '10px 0 0', fontSize: 12.5, color: 'var(--v2-hot)', fontWeight: 600 }}>{erroUpload}</p>}
+            {avisoVideo && <p style={{ margin: '10px 0 0', fontSize: 12.5, color: 'var(--v2-amber-on)', fontWeight: 600 }}>{avisoVideo}</p>}
             <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
               <button onClick={() => setFrameModal(null)} disabled={capturandoFrame}
                 style={{ flex: 1, padding: '12px 0', background: 'var(--v2-surface)', color: 'var(--v2-ink2)', border: '1.5px solid var(--v2-rule)', borderRadius: 10, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>

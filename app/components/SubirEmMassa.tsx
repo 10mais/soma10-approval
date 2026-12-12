@@ -21,6 +21,7 @@ import { toast, toastErro, confirmar } from '@/lib/toast'
 import { registrarDesfazer } from '@/lib/desfazer'
 import { fecharFora } from '@/lib/fecharModal'
 import { comprimirImagem, capaDoVideoLocal } from '@/lib/midiaPost'
+import { avisoVideoPesado, duracaoDoVideoLocal } from '@/lib/videoPesado'
 import { opcoesEtapas, separarValor, juntarValor, type MarcoOpcao } from '@/lib/etapaPlaybook'
 import { MAX_COLAB, USUARIO_INSTAGRAM, limparUsuario } from '@/lib/colab'
 import { type ContaPublica } from '@/lib/contasSociais'
@@ -199,6 +200,9 @@ function Tela({ clientes, clienteFixo, onFechar, onConcluido, postsExistentes }:
       })
       alterarMidia(midiaId, { url: blob.url, progresso: 100 })
       if (arquivo.type.startsWith('video/')) {
+        // Vídeo pesado trava no celular do cliente (caso Eskimó 11/12): avisa e deixa subir.
+        const aviso = avisoVideoPesado(original.name, original.size, await duracaoDoVideoLocal(original))
+        if (aviso) toast(aviso)
         const quadro = await capaDoVideoLocal(original)
         if (quadro) {
           const capa = await upload(`midia/capa-${midiaId}.jpg`, new File([quadro], `capa-${midiaId}.jpg`, { type: 'image/jpeg' }), { access: 'public', handleUploadUrl: '/api/upload', contentType: 'image/jpeg', clientPayload: 'image/jpeg' })
