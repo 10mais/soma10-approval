@@ -296,8 +296,30 @@ export async function publishToFacebook(post: Post, cliente?: any): Promise<{ ok
   const imagens = midias.filter(m => !isVideo(m))
   const videos = midias.filter(isVideo)
   if (midias.length === 0) return { ok: false, error: 'O post não possui mídia para publicar.' }
+  const formato = post.formato || 'feed'
 
   try {
+    // STORY vai como story da Página, fora da linha do tempo (caso Fenamilho
+    // 13/12: ia para o feed e parecia duplicado com o story do Instagram).
+    // Foto: sobe sem publicar (published=false) e vira /photo_stories.
+    // Vídeo: fluxo start → upload por file_url → finish de /video_stories.
+    if (formato === 'story') {
+      const m = midias[0]
+      if (isVideo(m)) {
+        const ini = await postForm(`${BASE}/${PAGE_ID}/video_stories`, { access_token: TOKEN, upload_phase: 'start' })
+        if (ini?.error) return { ok: false, error: fmtErro(ini.error) }
+        const up = await fetch(ini.upload_url, { method: 'POST', headers: { Authorization: `OAuth ${TOKEN}`, file_url: m } }).then(x => x.json()).catch(() => null)
+        if (!up?.success) return { ok: false, error: 'O Facebook não conseguiu receber o vídeo do story. Tente novamente.' }
+        const fim = await postForm(`${BASE}/${PAGE_ID}/video_stories`, { access_token: TOKEN, video_id: ini.video_id, upload_phase: 'finish' })
+        if (fim?.error) return { ok: false, error: fmtErro(fim.error) }
+      } else {
+        const foto = await publicarFotoFB(PAGE_ID, TOKEN, m, { published: false })
+        if (foto?.error) return { ok: false, error: fmtErro(foto.error) }
+        const st = await postForm(`${BASE}/${PAGE_ID}/photo_stories`, { access_token: TOKEN, photo_id: foto.id })
+        if (st?.error) return { ok: false, error: fmtErro(st.error) }
+      }
+      return { ok: true }
+    }
     for (const v of videos) {
       const r = await publicarVideoFB(PAGE_ID, TOKEN, v, post.legenda)
       if (r?.error) return { ok: false, error: fmtErro(r.error) }
