@@ -4,6 +4,7 @@ import { contasAlvo, redesDaConta, jaPublicou, chavePublicacao, ID_CONTA_PRINCIP
 import { subirVideoYouTube } from '@/lib/youtube'
 import { formatoDaMidia, linkDoVideo } from '@/lib/youtubePost'
 import { MAX_COLAB, limparColaboradores, gruposParaTentar } from '@/lib/colab'
+import { planoFacebook } from '@/lib/carrosselFacebook'
 
 // v21+ é necessário para Reels e para a tag de colaboradores (collaborators)
 const VERSION = process.env.META_API_VERSION_PUBLISH || 'v21.0'
@@ -293,8 +294,6 @@ export async function publishToFacebook(post: Post, cliente?: any): Promise<{ ok
   if (!TOKEN || !PAGE_ID) return { ok: false, error: 'Página do Facebook não conectada.' }
 
   const midias = post.imagens || []
-  const imagens = midias.filter(m => !isVideo(m))
-  const videos = midias.filter(isVideo)
   if (midias.length === 0) return { ok: false, error: 'O post não possui mídia para publicar.' }
   const formato = post.formato || 'feed'
 
@@ -320,16 +319,21 @@ export async function publishToFacebook(post: Post, cliente?: any): Promise<{ ok
       }
       return { ok: true }
     }
-    for (const v of videos) {
-      const r = await publicarVideoFB(PAGE_ID, TOKEN, v, post.legenda)
-      if (r?.error) return { ok: false, error: fmtErro(r.error) }
+    // Um post do Soma10 = UM post na Página (lib/carrosselFacebook): o Facebook não mistura foto
+    // e vídeo, então no carrossel o vídeo entra pela capa.
+    const plano = planoFacebook(midias, post.capasVideo)
+    if (plano.tipo === 'sem_capa') {
+      return { ok: false, error: `Falta a capa do vídeo no carrossel (cartão ${plano.cartoes.join(', ')}). No Facebook o vídeo do carrossel entra pela capa: defina a capa no editor e tente de novo.` }
     }
-    if (imagens.length === 1) {
-      const r = await publicarFotoFB(PAGE_ID, TOKEN, imagens[0], { caption: post.legenda })
+    if (plano.tipo === 'video') {
+      const r = await publicarVideoFB(PAGE_ID, TOKEN, plano.url, post.legenda)
       if (r?.error) return { ok: false, error: fmtErro(r.error) }
-    } else if (imagens.length > 1) {
+    } else if (plano.tipo === 'foto') {
+      const r = await publicarFotoFB(PAGE_ID, TOKEN, plano.url, { caption: post.legenda })
+      if (r?.error) return { ok: false, error: fmtErro(r.error) }
+    } else if (plano.tipo === 'album') {
       const ids: { media_fbid: string }[] = []
-      for (const img of imagens) {
+      for (const img of plano.fotos) {
         const r = await publicarFotoFB(PAGE_ID, TOKEN, img, { published: false })
         if (r?.error) return { ok: false, error: fmtErro(r.error) }
         ids.push({ media_fbid: r.id })

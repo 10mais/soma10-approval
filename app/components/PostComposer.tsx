@@ -3,6 +3,7 @@ import { instantePassado } from '@/lib/calendarioPosts'
 import { anexosParaCriativo } from '@/lib/producaoVinculo'
 import { opcoesEtapas, separarValor, juntarValor, opcaoDoValorAtual, type MarcoOpcao } from '@/lib/etapaPlaybook'
 import { pendenciasDoPost, pendenciasDaAcao, frasePendencias, minimoDatetimeLocal } from '@/lib/composerPendencias'
+import { videoViraCapaNoFacebook } from '@/lib/carrosselFacebook'
 import { tituloDoPost, conferirFormato, conferirAgendaYouTube, formatoDaMidia, CATEGORIAS_YOUTUBE, CATEGORIA_PADRAO, LIMITE_DESCRICAO, type FormatoYouTube, type VisibilidadeYouTube, type MidiaVideo } from '@/lib/youtubePost'
 import { useT } from '@/app/components/Idioma'
 import { useRef, useState, useEffect } from 'react'
@@ -809,6 +810,9 @@ export default function PostComposer({
 
           {midias.length > 1 && (
             <p style={{ margin: '12px 0 0', fontSize: 11, color: 'var(--v2-ink3)' }}>Arraste as mídias para reordenar o carrossel (a ordem abaixo é a ordem da publicação).</p>
+          )}
+          {videoViraCapaNoFacebook(redes, formato, midias.map(m => m.url)) && (
+            <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--v2-amber-on)', fontWeight: 600 }}>No Facebook, os vídeos deste carrossel aparecem como imagem (a capa). No Instagram eles continuam em vídeo.</p>
           )}
           {midias.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 8 }}>
