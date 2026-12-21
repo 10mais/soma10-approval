@@ -5,15 +5,13 @@ import RichText from './RichText'
 import AvatarCliente from './AvatarCliente'
 import { fecharFora } from '@/lib/fecharModal'
 import { tokenNoFormatoAntigo } from '@/lib/tokenLink'
+import { filtrarDocumentos, textoDoHtml } from '@/lib/buscaDocumentos'
 
 type ClienteLite = { id: string; nome: string; logo?: string }
 type Doc = { id: string; titulo: string; conteudo: string; token?: string; clienteId?: string; clienteNome?: string; acessoCliente?: 'ver' | 'editar'; acessoLink?: 'ver' | 'editar'; fontSize?: number; criadoPorNome?: string; atualizadoPorNome?: string; atualizadoEm: string; criadoEm: string }
 
 const FONTE_MIN = 11, FONTE_MAX = 28, FONTE_PADRAO = 15
 
-function textoDe(html: string) {
-  return (html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
-}
 function quando(iso?: string) {
   if (!iso) return ''
   return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -21,6 +19,7 @@ function quando(iso?: string) {
 
 export default function Documentos({ clientes = [] }: { clientes?: ClienteLite[] }) {
   const [docs, setDocs] = useState<Doc[]>([])
+  const [busca, setBusca] = useState('')
   const [carregando, setCarregando] = useState(true)
   const [aberto, setAberto] = useState<Doc | null>(null)
   const [salvo, setSalvo] = useState<'idle' | 'salvando' | 'ok'>('idle')
@@ -62,7 +61,7 @@ export default function Documentos({ clientes = [] }: { clientes?: ClienteLite[]
     setAberto(null)
     // Salve somente se houver conteúdo: documento sem título nem texto (aberto e
     // fechado sem digitar nada) não é guardado — evita lixo de documentos vazios.
-    if (d && !(d.titulo || '').trim() && !textoDe(d.conteudo || '').trim()) {
+    if (d && !(d.titulo || '').trim() && !textoDoHtml(d.conteudo || '').trim()) {
       if (timer.current) clearTimeout(timer.current)
       fetch(`/api/documentos?id=${d.id}`, { method: 'DELETE' }).catch(() => {})
       setDocs(ds => ds.filter(x => x.id !== d.id))
@@ -95,6 +94,8 @@ export default function Documentos({ clientes = [] }: { clientes?: ClienteLite[]
     toast('Link revogado.', 'sucesso')
   }
 
+  const visiveis = filtrarDocumentos(docs, busca)
+
   return (
     <div style={{ maxWidth: 900 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
@@ -105,21 +106,38 @@ export default function Documentos({ clientes = [] }: { clientes?: ClienteLite[]
         <button onClick={novo} style={{ padding: '10px 18px', background: 'var(--marca, var(--v2-amber-on))', color: 'var(--marca-texto, var(--v2-ink))', border: 'none', borderRadius: 10, fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>+ Novo documento</button>
       </div>
 
+      {/* Busca com lupa: título, cliente ou palavra do conteúdo (lib/buscaDocumentos) */}
+      {!carregando && docs.length > 0 && (
+        <div style={{ position: 'relative', marginBottom: 14 }}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--v2-ink3)', pointerEvents: 'none' }}><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
+          <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar por título, cliente ou palavra do documento…"
+            style={{ width: '100%', boxSizing: 'border-box', padding: '11px 36px 11px 38px', borderRadius: 11, border: '1px solid var(--v2-rule)', background: 'var(--v2-surface)', color: 'var(--v2-ink)', fontSize: 13.5, fontFamily: 'inherit', outline: 'none' }} />
+          {busca && (
+            <button onClick={() => setBusca('')} title="Limpar a busca" style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--v2-ink3)', cursor: 'pointer', fontSize: 18, lineHeight: 1, padding: 4 }}>×</button>
+          )}
+        </div>
+      )}
+
       {carregando ? <p style={{ color: 'var(--v2-ink3)' }}>Carregando...</p> : docs.length === 0 ? (
         <div onClick={novo} style={{ background: 'var(--v2-surface)', borderRadius: 14, padding: '50px 20px', textAlign: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', cursor: 'pointer' }}>
           <p style={{ margin: '0 0 4px', fontSize: 14, color: 'var(--v2-ink3)' }}>Nenhum documento ainda.</p>
           <p style={{ margin: 0, fontSize: 12.5, color: 'var(--v2-ink3)' }}>Clique para criar o primeiro.</p>
         </div>
+      ) : visiveis.length === 0 ? (
+        <div style={{ background: 'var(--v2-surface)', borderRadius: 14, padding: '40px 20px', textAlign: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
+          <p style={{ margin: '0 0 10px', fontSize: 14, color: 'var(--v2-ink3)' }}>Nenhum documento com &ldquo;{busca.trim()}&rdquo;.</p>
+          <button onClick={() => setBusca('')} style={{ padding: '7px 14px', borderRadius: 9, border: '1px solid var(--v2-rule)', background: 'var(--v2-surface)', color: 'var(--v2-ink2)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>Limpar busca</button>
+        </div>
       ) : (
         <div style={{ background: 'var(--v2-surface)', borderRadius: 14, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', overflow: 'hidden' }}>
-          {docs.map((d, idx) => (
+          {visiveis.map((d, idx) => (
             <div key={d.id} onClick={() => setAberto(d)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', borderTop: idx ? '1px solid var(--v2-surface1)' : 'none', cursor: 'pointer' }}>
               <div style={{ width: 34, height: 34, borderRadius: 9, background: '#f3e8ff', color: '#7c3aed', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h8M8 9h2" /></svg>
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ margin: 0, fontSize: 14, fontWeight: 700, color: 'var(--v2-ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.titulo.trim() || 'Sem título'}</p>
-                <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--v2-ink3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.clienteNome ? <span style={{ color: '#7c3aed', fontWeight: 700 }}>{d.clienteNome} · </span> : ''}{d.acessoCliente ? <span style={{ color: 'var(--v2-ok)', fontWeight: 700 }}>{d.acessoCliente === 'editar' ? 'cliente edita' : 'cliente vê'} · </span> : ''}{textoDe(d.conteudo).slice(0, 90) || 'Documento vazio'}</p>
+                <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--v2-ink3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.clienteNome ? <span style={{ color: '#7c3aed', fontWeight: 700 }}>{d.clienteNome} · </span> : ''}{d.acessoCliente ? <span style={{ color: 'var(--v2-ok)', fontWeight: 700 }}>{d.acessoCliente === 'editar' ? 'cliente edita' : 'cliente vê'} · </span> : ''}{textoDoHtml(d.conteudo).slice(0, 90) || 'Documento vazio'}</p>
               </div>
               <span style={{ fontSize: 11, color: 'var(--v2-ink3)', flexShrink: 0, textAlign: 'right' }}>{quando(d.atualizadoEm)}{d.atualizadoPorNome ? <><br />{d.atualizadoPorNome}</> : ''}</span>
               <button onClick={e => { e.stopPropagation(); excluir(d.id) }} title="Excluir" style={{ flexShrink: 0, background: 'none', border: 'none', color: 'var(--v2-ink3)', cursor: 'pointer', fontSize: 18, lineHeight: 1, padding: 4 }}>×</button>
